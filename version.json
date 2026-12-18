@@ -3,5 +3,5 @@
   "versionName": "1.0.11",
   "pwaVersion": "1.0.11",
   "apkUrl": "https://donaldmfriend.github.io/qmat-trips-site/QMAT-Trips.apk",
-  "releaseNotes": "Works with no signal: expenses you add, edit or delete are kept on your phone, shown straight away, and sent to the sheet when you are back online. If someone else changed the same expense, you choose which version to keep. The app also tells you when it is showing data from your last sync."
+  "releaseNotes": "Friendlier offline messages (no more technical errors), the Shares split option is gone (Percentages covers it), and Settle up now explains why it can differ from what you owe one person directly."
 }

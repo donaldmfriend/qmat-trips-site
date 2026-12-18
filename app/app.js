@@ -1,6 +1,6 @@
 // QMAT Trips — iPhone / Web PWA sharing the exact QMAT Trips Google Sheets & Drive schema
 
-const APP_VERSION = '1.0.10';
+const APP_VERSION = '1.0.11';
 const WEB_CLIENT_ID = '501018021150-m3g9dmh9nr98buj9muq4ao7aru89jto9.apps.googleusercontent.com';
 const SCOPES = [
   'https://www.googleapis.com/auth/spreadsheets',
@@ -1177,8 +1177,8 @@ async function syncPending(successMsg) {
     const n = waitingOps().length;
     const saved = n === 1 ? '1 change is' : `${n} changes are`;
     const m = String(failure.message || '');
-    state.syncError = /403|permission/i.test(m) ? `No edit permission on this Google Sheet. ${saved} saved on your phone.` : '';
-    showToast(successMsg ? 'Saved on your phone. It will sync when you are back online.' : (state.syncError || "Can't reach Google. Your changes are saved on your phone."));
+    state.syncError = /403|permission/i.test(m) ? `You don't have permission to edit this Google Sheet. ${saved} saved on your phone. Ask the sheet owner for edit access.` : '';
+    if (successMsg) showToast("Saved on your phone. It will sync when you're back online.");
   }
   saveStored(); render();
   if (!failure && clashes) openConflictModal();
@@ -1244,13 +1244,13 @@ function renderQueueBanner() {
   const offline = state.syncStatus === 'error';
   if (!waiting && !clashes && !offline) return '';
   const changes = waiting === 1 ? '1 change' : `${waiting} changes`;
-  const last = state.lastSyncedAt ? ` Showing what you last synced ${agoLabel(state.lastSyncedAt)}.` : '';
   let text = '', btn = '';
   if (clashes && !waiting && !offline) {
     text = clashes === 1 ? 'An entry you edited was also changed by someone else.' : `${clashes} entries you edited were also changed by someone else.`;
     btn = '<button class="queue-btn" id="reviewConflictBtn">Review</button>';
   } else if (offline) {
-    text = (state.syncError || (waiting ? `No connection. ${changes} saved on your phone and will sync automatically.` : "Can't reach Google.")) + last;
+    const asOf = state.lastSyncedAt ? ` Showing your trips as of ${agoLabel(state.lastSyncedAt)}.` : '';
+    text = state.syncError || (waiting ? `You're offline. ${changes} saved on your phone and will sync when you're back online.${asOf}` : `You're offline.${asOf}`);
     btn = `<button class="queue-btn" id="queueSyncBtn">${waiting ? 'Sync now' : 'Retry'}</button>`;
   } else if (state.syncStatus === 'syncing') {
     text = `Sending ${changes} to the sheet...`;
@@ -1318,7 +1318,8 @@ async function refreshAllTrips() {
   } catch (err) {
     state.syncStatus = 'error';
     state.syncError = '';
-    showToast(err.message);
+    // The banner already says "You're offline", so only unusual errors get a pop-up.
+    if (!/failed to fetch|networkerror|load failed|network request failed|offline/i.test(String(err.message))) showToast(err.message);
   }
   render();
   if (state.syncStatus === 'synced') {
@@ -1807,6 +1808,7 @@ function renderExpensesTab(ws) {
 
   const settleBlock = view !== 'settle' ? '' : `
     <div class="section-label">Who pays whom</div>
+    <p class="hint" style="margin:0 0 6px;">The fewest payments that settle everyone up. This looks at the whole group, so it can differ from what you owe one person directly. Tap a name in Balances to see that.</p>
     <div class="list">
       ${transfers.length === 0 ? `<p class="muted" style="color:var(--green); font-weight:600; margin:8px 0;">Everyone is settled up.</p>` : transfers.map((t, idx) => `
         <div class="row tappable pair-row" data-first="${esc(t.toPersonId)}" data-second="${esc(t.fromPersonId)}">
@@ -2540,7 +2542,7 @@ function openExpenseModal(ws, existing, prefill) {
       <select id="expSplitMode">
         <option value="EQUAL" ${splitMode === 'EQUAL' ? 'selected' : ''}>Equal</option>
         <option value="EXACT_AMOUNTS" ${splitMode === 'EXACT_AMOUNTS' ? 'selected' : ''}>Exact Amounts (${esc(ws.baseCurrency)})</option>
-        <option value="SHARES" ${splitMode === 'SHARES' ? 'selected' : ''}>Shares (1x, 2x)</option>
+        ${splitMode === 'SHARES' ? `<option value="SHARES" selected>Shares (1x, 2x)</option>` : ''}
         <option value="PERCENTAGES" ${splitMode === 'PERCENTAGES' ? 'selected' : ''}>Percentages (%)</option>
       </select>
     </div>
@@ -2865,7 +2867,7 @@ if (state.session.accessToken && Date.now() < state.session.expiresAt && state.s
   refreshAllTrips();
 } else if (state.session.accessToken && state.spreadsheetId) {
   state.syncStatus = 'error';
-  state.syncError = 'Session expired. Tap Retry / Re-auth.';
+  state.syncError = 'Your Google sign-in has expired. Tap Sync now to sign in again.';
   render();
 }
 }
