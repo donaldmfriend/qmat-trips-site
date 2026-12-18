@@ -1,7 +1,7 @@
 {
-  "versionCode": 8,
-  "versionName": "1.0.8",
-  "pwaVersion": "1.0.8",
+  "versionCode": 9,
+  "versionName": "1.0.9",
+  "pwaVersion": "1.0.9",
   "apkUrl": "https://donaldmfriend.github.io/qmat-trips-site/QMAT-Trips.apk",
   "releaseNotes": "New look: QMAT blue and fonts, a big \"You get back / You owe\" balance up top, colored avatars, cleaner rows and a new welcome screen."
 }
