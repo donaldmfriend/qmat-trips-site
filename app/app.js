@@ -1,6 +1,6 @@
 // QMAT Trips — iPhone / Web PWA sharing the exact QMAT Trips Google Sheets & Drive schema
 
-const APP_VERSION = '1.0.11';
+const APP_VERSION = '1.0.12';
 const WEB_CLIENT_ID = '501018021150-m3g9dmh9nr98buj9muq4ao7aru89jto9.apps.googleusercontent.com';
 const SCOPES = [
   'https://www.googleapis.com/auth/spreadsheets',
@@ -795,6 +795,22 @@ function simplifyTransfers(nodes) {
     if (c.amt < 0.01) j++;
   }
   return res;
+}
+
+// "Who owes whom": one row per pair of people (or couples) with money actually outstanding between them.
+// Each pair is netted first, so Donald owes Eric 50 and Eric owes Donald 100 shows only "Eric pays Donald 50".
+// Mirrors LedgerEngine.computePairSettlements.
+function pairTransfers(ws, nodes) {
+  const out = [];
+  for (let i = 0; i < nodes.length; i++) {
+    for (let j = i + 1; j < nodes.length; j++) {
+      const a = nodes[i], b = nodes[j];
+      const net = pairSummary(ws.roster, ws.expenses, a.ids, b.ids).netOwedToFirst;
+      if (net >= 0.01) out.push({ fromPersonId: b.primaryId, fromName: b.label, toPersonId: a.primaryId, toName: a.label, amount: roundCents(net) });
+      else if (net <= -0.01) out.push({ fromPersonId: a.primaryId, fromName: a.label, toPersonId: b.primaryId, toName: b.label, amount: roundCents(-net) });
+    }
+  }
+  return out.sort((x, y) => y.amount - x.amount);
 }
 
 const EXPENSES_FIXED_HEADERS = ['EntryID', 'Date', 'Type', 'Title', 'Category', 'PaidBy', 'OriginalAmount', 'Currency', 'FXRateToBase', 'BaseAmount', 'SplitMode', 'Notes'];
@@ -1783,7 +1799,7 @@ function expenseNodes(ws) {
 
 function renderExpensesTab(ws) {
   const nodes = expenseNodes(ws);
-  const transfers = simplifyTransfers(nodes.map((n) => ({ id: n.primaryId, name: n.label, net: n.net })));
+  const transfers = pairTransfers(ws, nodes);
   if (state.expView === 'all') state.expView = 'settle';
   const view = state.expView;
   const money = (n) => formatMoney(n, ws.baseCurrency);
@@ -1817,7 +1833,11 @@ function renderExpensesTab(ws) {
 
   const settleBlock = view !== 'settle' ? '' : `
     <div class="section-label">Who pays whom</div>
+<<<<<<< Updated upstream
     <div class="section-sub">The fewest payments that settle everyone up. This looks at the whole group, so it can differ from what you owe one person directly. Tap a name in Balances to see that.</div>
+=======
+    <p class="hint" style="margin:0 0 6px;">What each person owes another directly. Anything they owe each other is netted into one amount.</p>
+>>>>>>> Stashed changes
     <div class="list">
       ${ws.expenses.length === 0 ? `<p class="section-sub" style="margin:8px 0;">Nothing to settle yet. Add an expense to get started.</p>` : transfers.length === 0 ? `<p class="all-settled">Everyone is all settled up!</p>` : transfers.map((t, idx) => `
         <div class="row tappable pair-row" data-first="${esc(t.toPersonId)}" data-second="${esc(t.fromPersonId)}">
@@ -1915,7 +1935,7 @@ function bindExpensesTab(ws) {
     });
   });
   const nodes = expenseNodes(ws);
-  const transfers = simplifyTransfers(nodes.map((n) => ({ id: n.primaryId, name: n.label, net: n.net })));
+  const transfers = pairTransfers(ws, nodes);
   document.querySelectorAll('.record-pay-btn').forEach((btn) => {
     btn.addEventListener('click', (ev) => { ev.stopPropagation(); openExpenseModal(ws, null, transfers[Number(btn.dataset.idx)]); });
   });
@@ -1970,7 +1990,7 @@ function openLedgerDetail(ws, nodes, stack) {
     const head = net > 0.005 ? `${second.label} owes ${first.label} ${money(net)}` : net < -0.005 ? `${first.label} owes ${second.label} ${money(-net)}` : `${first.label} and ${second.label} are settled up`;
     body = `
       <div class="ld-head ${net > 0.005 ? 'is-owed' : net < -0.005 ? 'is-owes' : ''}">${esc(head)}</div>
-      ${sum.lines.length === 0 ? `<p class="muted">No expenses or payments directly between them. This payment comes from simplifying everyone's balances into the fewest transfers.</p>` : `
+      ${sum.lines.length === 0 ? `<p class="muted">No expenses or payments directly between them.</p>` : `
       <div class="list">${sum.lines.map((l) => {
         const e = l.entry;
         const isPay = e.type === 'PAYMENT';
