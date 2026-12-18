@@ -1,4 +1,4 @@
-const CACHE_NAME = 'qmat-trips-pwa-v1.0.7';
+const CACHE_NAME = 'qmat-trips-pwa-v1.0.8';
 const ASSETS = [
   './',
   './index.html',
@@ -6,7 +6,10 @@ const ASSETS = [
   './app.js',
   './manifest.webmanifest',
   '../qmat-trips-logo.png',
-  '../qmat-trips-lockup.png'
+  '../qmat-trips-lockup.png',
+  './fonts/montserrat-500.woff2',
+  './fonts/montserrat-600.woff2',
+  './fonts/montserrat-700.woff2'
 ];
 
 self.addEventListener('install', (event) => {

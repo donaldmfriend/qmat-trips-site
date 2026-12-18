@@ -5,8 +5,8 @@
   "start_url": "/qmat-trips-site/app/",
   "scope": "/qmat-trips-site/app/",
   "display": "standalone",
-  "background_color": "#F8FAFC",
-  "theme_color": "#2563EB",
+  "background_color": "#F6F8FB",
+  "theme_color": "#1F5FD6",
   "icons": [
     {
       "src": "../qmat-trips-logo.png",

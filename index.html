@@ -8,35 +8,37 @@
   <link rel="apple-touch-icon" href="./qmat-trips-logo.png" />
   <style>
     * { box-sizing: border-box; }
-    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; margin: 0; background: #F8FAFC; color: #0F172A; line-height: 1.6; }
-    .wrap { max-width: 740px; margin: 32px auto; padding: 28px; background: #FFFFFF; border-radius: 22px; border: 1px solid #E2E8F0; box-shadow: 0 6px 24px rgba(15, 23, 42, 0.06); }
+    @font-face { font-family: 'Montserrat'; font-weight: 600; font-style: normal; font-display: swap; src: url('./app/fonts/montserrat-600.woff2') format('woff2'); }
+    h1, h2, h3 { font-family: 'Montserrat', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; font-weight: 600; letter-spacing: -0.01em; }
+    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; margin: 0; background: #F6F8FB; color: #0F2A44; line-height: 1.6; }
+    .wrap { max-width: 740px; margin: 32px auto; padding: 28px; background: #FFFFFF; border-radius: 22px; border: 1px solid #E3E9EF; box-shadow: 0 6px 24px rgba(15, 23, 42, 0.06); }
     .hero { display: flex; align-items: center; gap: 18px; margin-bottom: 18px; flex-wrap: wrap; }
-    .logo { width: 84px; height: 84px; border-radius: 20px; border: 1px solid #E2E8F0; object-fit: contain; background: #FFFFFF; }
-    h1 { color: #2563EB; margin: 4px 0 0; font-size: 28px; }
-    a { color: #2563EB; }
-    .badge { display: inline-block; background: #EFF6FF; color: #2563EB; padding: 4px 10px; border-radius: 999px; font-size: 13px; font-weight: 600; }
-    .cta-box { background: #EFF6FF; border: 1px solid #BFDBFE; border-radius: 16px; padding: 20px; margin: 22px 0; }
+    .logo { width: 84px; height: 84px; border-radius: 20px; border: 1px solid #E3E9EF; object-fit: contain; background: #FFFFFF; }
+    h1 { color: #1F5FD6; margin: 4px 0 0; font-size: 28px; }
+    a { color: #1F5FD6; }
+    .badge { display: inline-block; background: #EAF3FD; color: #1F5FD6; padding: 4px 10px; border-radius: 999px; font-size: 13px; font-weight: 600; }
+    .cta-box { background: #EAF3FD; border: 1px solid #C9DEF7; border-radius: 16px; padding: 20px; margin: 22px 0; }
     .btn-row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
     @media (max-width: 580px) { .btn-row { grid-template-columns: 1fr; } }
-    .btn { display: flex; align-items: center; justify-content: center; gap: 8px; background: #2563EB; color: #FFFFFF !important; text-decoration: none; font-weight: 700; padding: 14px 18px; border-radius: 12px; font-size: 15px; border: none; cursor: pointer; text-align: center; }
+    .btn { display: flex; align-items: center; justify-content: center; gap: 8px; background: #1F5FD6; color: #FFFFFF !important; text-decoration: none; font-weight: 700; padding: 14px 18px; border-radius: 12px; font-size: 15px; border: none; cursor: pointer; text-align: center; }
     .btn:hover { background: #1D4ED8; }
-    .btn-apple { background: #0F172A; }
+    .btn-apple { background: #0F2A44; }
     .btn-apple:hover { background: #1E293B; }
     .meta { font-size: 13px; color: #475569; margin-top: 12px; }
-    .apple-guide { display: none; margin-top: 16px; background: #FFFFFF; border: 2px solid #0F172A; border-radius: 14px; padding: 18px; }
+    .apple-guide { display: none; margin-top: 16px; background: #FFFFFF; border: 2px solid #0F2A44; border-radius: 14px; padding: 18px; }
     .apple-guide.open { display: block; }
-    .apple-guide h3 { margin: 0 0 8px; color: #0F172A; font-size: 17px; }
+    .apple-guide h3 { margin: 0 0 8px; color: #0F2A44; font-size: 17px; }
     .apple-step { display: flex; align-items: flex-start; gap: 10px; margin: 10px 0; font-size: 14px; }
-    .step-num { min-width: 24px; height: 24px; border-radius: 999px; background: #2563EB; color: #FFFFFF; font-weight: 700; font-size: 13px; display: inline-flex; align-items: center; justify-content: center; margin-top: 2px; }
+    .step-num { min-width: 24px; height: 24px; border-radius: 999px; background: #1F5FD6; color: #FFFFFF; font-weight: 700; font-size: 13px; display: inline-flex; align-items: center; justify-content: center; margin-top: 2px; }
     .share-pill { display: inline-block; background: #F1F5F9; border: 1px solid #CBD5E1; border-radius: 6px; padding: 1px 7px; font-weight: 600; font-size: 13px; }
     .launch-row { margin-top: 14px; display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
-    h2 { font-size: 18px; margin-top: 24px; color: #0F172A; }
+    h2 { font-size: 18px; margin-top: 24px; color: #0F2A44; }
     .note { background: #FFFBEB; border: 1px solid #FDE68A; border-radius: 14px; padding: 16px 18px; margin: 14px 0; font-size: 14px; }
     .note h3 { margin: 0 0 6px; font-size: 15px; color: #92400E; }
     .note p { margin: 6px 0; }
     .note ol { margin: 6px 0 6px 18px; padding: 0; }
     .features { list-style: none; padding: 0; margin: 10px 0; }
-    .features li { margin: 0 0 12px; padding: 12px 14px; background: #F8FAFC; border: 1px solid #E2E8F0; border-radius: 12px; font-size: 14px; }
+    .features li { margin: 0 0 12px; padding: 12px 14px; background: #F6F8FB; border: 1px solid #E3E9EF; border-radius: 12px; font-size: 14px; }
     .features strong { display: block; font-size: 15px; margin-bottom: 2px; }
   </style>
 </head>
