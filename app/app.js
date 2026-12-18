@@ -1833,11 +1833,7 @@ function renderExpensesTab(ws) {
 
   const settleBlock = view !== 'settle' ? '' : `
     <div class="section-label">Who pays whom</div>
-<<<<<<< Updated upstream
-    <div class="section-sub">The fewest payments that settle everyone up. This looks at the whole group, so it can differ from what you owe one person directly. Tap a name in Balances to see that.</div>
-=======
-    <p class="hint" style="margin:0 0 6px;">What each person owes another directly. Anything they owe each other is netted into one amount.</p>
->>>>>>> Stashed changes
+    <div class="section-sub">What each person owes another directly. Anything they owe each other is netted into one amount.</div>
     <div class="list">
       ${ws.expenses.length === 0 ? `<p class="section-sub" style="margin:8px 0;">Nothing to settle yet. Add an expense to get started.</p>` : transfers.length === 0 ? `<p class="all-settled">Everyone is all settled up!</p>` : transfers.map((t, idx) => `
         <div class="row tappable pair-row" data-first="${esc(t.toPersonId)}" data-second="${esc(t.fromPersonId)}">
