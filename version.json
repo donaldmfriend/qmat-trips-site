@@ -1,7 +1,7 @@
 {
-  "versionCode": 10,
-  "versionName": "1.0.10",
-  "pwaVersion": "1.0.10",
+  "versionCode": 11,
+  "versionName": "1.0.11",
+  "pwaVersion": "1.0.11",
   "apkUrl": "https://donaldmfriend.github.io/qmat-trips-site/QMAT-Trips.apk",
   "releaseNotes": "Works with no signal: expenses you add, edit or delete are kept on your phone, shown straight away, and sent to the sheet when you are back online. If someone else changed the same expense, you choose which version to keep. The app also tells you when it is showing data from your last sync."
 }
