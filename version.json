@@ -3,5 +3,5 @@
   "versionName": "1.0.9",
   "pwaVersion": "1.0.9",
   "apkUrl": "https://donaldmfriend.github.io/qmat-trips-site/QMAT-Trips.apk",
-  "releaseNotes": "New look: QMAT blue and fonts, a big \"You get back / You owe\" balance up top, colored avatars, cleaner rows and a new welcome screen."
+  "releaseNotes": "Per-person itinerary drafts are gone (one shared plan), photos are a scrollable album with swipe and download, tap a person or a payment to see who owes whom, new Payments tab and spend stats, and changing an exchange rate now updates every expense. The Google Sheet is back to the familiar single Expenses tab, tidied up, with all balances and settlements as live formulas."
 }

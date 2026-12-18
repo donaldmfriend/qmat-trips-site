@@ -322,7 +322,7 @@ h1, h2, h3 { font-family: var(--font-display); letter-spacing: -0.01em; }
 .trip-balance-num { font-family: var(--font-display); font-size: 26px; font-weight: 600; line-height: 1.15; font-variant-numeric: tabular-nums; }
 .trip-balance-sub { font-size: 13px; color: var(--muted); margin-top: 2px; }
 .is-owed { color: var(--green); }
-.is-owes { color: var(--amber); }
+.is-owes { color: var(--red); }
 
 .chips-scroll {
   display: flex;
@@ -642,3 +642,23 @@ a { color: var(--cobalt); }
 .feature strong { display: block; color: var(--slate); font-size: 14px; }
 
 input[type=checkbox] { accent-color: var(--cobalt); width: 18px; height: 18px; }
+
+/* v1.0.9 additions */
+.hero-sub small { font-size: 11px; color: var(--muted); opacity: 0.85; }
+.hint { font-size: 12px; color: var(--muted); margin: 10px 2px 0; }
+.ld-head { font-family: var(--font-display); font-size: 17px; font-weight: 600; margin: 4px 0 8px; }
+.row.tappable { cursor: pointer; }
+.hero-line.is-owed, .trip-balance-label.is-owed { color: var(--green); }
+.hero-line.is-owes, .trip-balance-label.is-owes { color: var(--red); }
+
+/* Photo viewer: full screen, swipeable */
+.photo-viewer { position: fixed; inset: 0; z-index: 100; background: #000; display: flex; flex-direction: column; }
+.pv-top { display: flex; align-items: center; justify-content: space-between; padding: calc(10px + env(safe-area-inset-top)) 12px 10px; color: #fff; }
+.pv-btn { width: 44px; height: 44px; display: inline-flex; align-items: center; justify-content: center; border: 0; border-radius: 50%; background: rgba(255,255,255,0.14); color: #fff; cursor: pointer; text-decoration: none; }
+.pv-btn svg { width: 22px; height: 22px; fill: currentColor; }
+.pv-count { font-family: var(--font-display); font-size: 14px; font-weight: 600; }
+.pv-track { flex: 1; display: flex; overflow-x: auto; scroll-snap-type: x mandatory; -webkit-overflow-scrolling: touch; scrollbar-width: none; }
+.pv-track::-webkit-scrollbar { display: none; }
+.pv-slide { flex: 0 0 100%; scroll-snap-align: center; display: flex; align-items: center; justify-content: center; }
+.pv-slide img { max-width: 100%; max-height: 100%; object-fit: contain; }
+.pv-meta { color: rgba(255,255,255,0.8); font-size: 13px; text-align: center; padding: 10px 12px calc(14px + env(safe-area-inset-bottom)); }
