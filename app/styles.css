@@ -372,3 +372,19 @@ button, input, select, textarea { font: inherit; }
 .hidden { display: none !important; }
 .muted { color: var(--muted); font-size: 13px; }
 a { color: var(--cobalt); }
+
+/* v1.0.7: clearer expenses views */
+.section-label { font-size: 13px; font-weight: 700; color: var(--cobalt); margin-bottom: 6px; }
+.couple-row { display: flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; margin: 0 0 10px; cursor: pointer; }
+.settle-row { display: flex; justify-content: space-between; align-items: center; gap: 10px; background: var(--ice); padding: 10px 12px; border-radius: 12px; margin-bottom: 8px; }
+.settle-names { min-width: 0; flex: 1; }
+.settle-from { font-weight: 700; font-size: 14px; overflow-wrap: anywhere; }
+.settle-to { font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
+.settle-right { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; flex-shrink: 0; }
+.settle-amt { color: var(--cobalt); font-size: 15px; white-space: nowrap; }
+.money-stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.money-stat { background: var(--ice); border-radius: 12px; padding: 8px 10px; min-width: 0; }
+.money-stat.pill-green { background: var(--green-tint); color: var(--green); }
+.money-stat.pill-amber { background: var(--amber-tint); color: var(--amber); }
+.money-stat-label { font-size: 11px; font-weight: 600; opacity: 0.8; }
+.money-stat-value { font-size: 14px; font-weight: 800; white-space: nowrap; }

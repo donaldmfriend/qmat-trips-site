@@ -31,6 +31,13 @@
     .share-pill { display: inline-block; background: #F1F5F9; border: 1px solid #CBD5E1; border-radius: 6px; padding: 1px 7px; font-weight: 600; font-size: 13px; }
     .launch-row { margin-top: 14px; display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
     h2 { font-size: 18px; margin-top: 24px; color: #0F172A; }
+    .note { background: #FFFBEB; border: 1px solid #FDE68A; border-radius: 14px; padding: 16px 18px; margin: 14px 0; font-size: 14px; }
+    .note h3 { margin: 0 0 6px; font-size: 15px; color: #92400E; }
+    .note p { margin: 6px 0; }
+    .note ol { margin: 6px 0 6px 18px; padding: 0; }
+    .features { list-style: none; padding: 0; margin: 10px 0; }
+    .features li { margin: 0 0 12px; padding: 12px 14px; background: #F8FAFC; border: 1px solid #E2E8F0; border-radius: 12px; font-size: 14px; }
+    .features strong { display: block; font-size: 15px; margin-bottom: 2px; }
   </style>
 </head>
 <body>
@@ -83,17 +90,33 @@
       </div>
     </div>
 
-    <h2>Quick Setup After Installing</h2>
+    <h2>Install on Android: what to expect</h2>
+    <div class="note">
+      <h3>Android may say the app is "harmful" or "unsafe". It is not.</h3>
+      <p>QMAT Trips is a private app for our group, so it is not on the Google Play Store. Android and Google Play Protect can only verify apps that come from the Play Store, so for any app installed from a file they show a warning. It is the same message you would see for any app that is installed outside the Play Store.</p>
+      <ol>
+        <li>Tap <strong>Download for Android (.apk)</strong> and open the file. If Chrome says the file could be harmful, tap <strong>Download anyway</strong>.</li>
+        <li>If Android asks, allow your browser (Chrome) to <strong>Install unknown apps</strong>, then go back and tap Install.</li>
+        <li>If Play Protect shows <strong>"Blocked as harmful"</strong> or <strong>"App not scanned"</strong>, tap <strong>More details</strong> and then <strong>Install anyway</strong>.</li>
+      </ol>
+      <p>Prefer not to sideload? Ask Donald to add you as a tester and the app can be installed from Google Play instead.</p>
+    </div>
+
+    <h2>Getting started</h2>
     <ol>
-      <li>Open <strong>QMAT Trips</strong> and tap <strong>Sign in with Google</strong>. If Google shows an "unverified app" screen, tap <strong>Advanced &rarr; Go to QMAT Trips (unsafe) &rarr; Continue</strong>.</li>
-      <li>Paste Donald's shared <strong>QMAT Trips Master</strong> Google Sheet link and tap <strong>Join Shared QMAT Sheet</strong>.</li>
+      <li>Open <strong>QMAT Trips</strong> and tap <strong>Sign in with Google</strong>.</li>
+      <li>Google may show a <strong>"Google hasn't verified this app"</strong> screen. That is expected: the app is private and has not been through Google's public review. It only asks for access to Google Sheets and to the files it creates in Google Drive (the trip sheet and the photo folder). Tap <strong>Advanced</strong>, then <strong>Go to QMAT Trips (unsafe)</strong>, then <strong>Continue</strong>.</li>
+      <li>Paste the shared <strong>QMAT Trips Master</strong> Google Sheet link from Donald and tap <strong>Join Shared QMAT Sheet</strong>.</li>
     </ol>
 
-    <h2>Shared Features (Android &amp; iPhone)</h2>
-    <ul>
-      <li><strong>Shared Expenses &amp; Settlements:</strong> Equal and ad-hoc splits, mid-trip FX rates, Couple View, and Who Owes Who settlements.</li>
-      <li><strong>Madeira-Style Daily Agenda:</strong> Auto-date daily view, day hero images, Shared Group Plan, and per-person draft columns.</li>
-      <li><strong>Shared Trip Photos:</strong> Photos-only album stored in Google Drive with save/download to phone.</li>
+    <h2>Features</h2>
+    <ul class="features">
+      <li><strong>Split expenses and see who owes who</strong>
+        Add what you paid and who it was for. Split it equally, by exact amounts, by shares or by percent. Pay in any currency and set the exchange rate on the day. QMAT Trips shows the fewest payments that settle everyone up, and couples can combine into one balance.</li>
+      <li><strong>Day-by-day trip plans</strong>
+        Every day of the trip gets its own page with a photo, one shared group plan and a space for each person's own notes. The app opens on today's date while you travel.</li>
+      <li><strong>One shared photo album</strong>
+        Everyone adds photos to the same album, kept in Google Drive. Save any photo to your phone in full quality.</li>
     </ul>
 
     <p><a href="./privacy.html">Privacy Policy</a></p>

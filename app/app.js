@@ -1,6 +1,6 @@
 // QMAT Trips — iPhone / Web PWA sharing the exact QMAT Trips Google Sheets & Drive schema
 
-const APP_VERSION = '1.0.4';
+const APP_VERSION = '1.0.7';
 const WEB_CLIENT_ID = '501018021150-m3g9dmh9nr98buj9muq4ao7aru89jto9.apps.googleusercontent.com';
 const SCOPES = [
   'https://www.googleapis.com/auth/spreadsheets',
@@ -24,7 +24,8 @@ const PRESET_CORE = [
 const PRESET_PARTNERS = [
   { personId: 'p_lauryn', displayName: 'Lauryn', groupType: 'Partner', linkedPartnerOf: '', active: true },
   { personId: 'p_anna', displayName: 'Anna', groupType: 'Partner', linkedPartnerOf: '', active: true },
-  { personId: 'p_ana', displayName: 'Ana', groupType: 'Partner', linkedPartnerOf: '', active: true }
+  { personId: 'p_ana', displayName: 'Ana', groupType: 'Partner', linkedPartnerOf: '', active: true },
+  { personId: 'p_audra', displayName: 'Audra', groupType: 'Partner', linkedPartnerOf: '', active: true }
 ];
 const ALL_PRESETS = [...PRESET_CORE, ...PRESET_PARTNERS];
 const CATEGORIES = ['Food', 'Flights', 'Lodging', 'Transit', 'Activities', 'Drinks', 'Other'];
@@ -45,6 +46,7 @@ const state = {
   selectedPersonDraft: null,
   photoDayFilter: 'ALL',
   coupleView: false,
+  expView: 'settle',
   syncStatus: 'idle', // idle | syncing | synced | error
   syncError: '',
   dismissedInstallBanner: false
@@ -301,6 +303,38 @@ async function clearRange(spreadsheetId, rangeA1) {
   });
 }
 
+async function duplicateSheet(spreadsheetId, sourceSheetId, newTitle) {
+  return apiFetch(`${SHEETS_BASE}/${spreadsheetId}:batchUpdate`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ requests: [{ duplicateSheet: { sourceSheetId, newSheetName: newTitle } }] })
+  });
+}
+
+// Cosmetic only: never let a formatting failure stop a trip from loading.
+async function formatTripTabs(spreadsheetId, expensesSheetId, balancesSheetId, personCount) {
+  const header = (sheetId, endCol) => ({
+    repeatCell: {
+      range: { sheetId, startRowIndex: 0, endRowIndex: 1, startColumnIndex: 0, endColumnIndex: endCol },
+      cell: { userEnteredFormat: { textFormat: { bold: true }, backgroundColor: { red: 0.93, green: 0.95, blue: 1 } } },
+      fields: 'userEnteredFormat(textFormat,backgroundColor)'
+    }
+  });
+  const requests = [
+    header(expensesSheetId, 12 + Math.max(personCount, 1)),
+    { updateSheetProperties: { properties: { sheetId: expensesSheetId, gridProperties: { frozenRowCount: 1 } }, fields: 'gridProperties.frozenRowCount' } },
+    { updateDimensionProperties: { range: { sheetId: expensesSheetId, dimension: 'COLUMNS', startIndex: 0, endIndex: 12 + Math.max(personCount, 1) }, properties: { pixelSize: 130 }, fields: 'pixelSize' } },
+    { updateDimensionProperties: { range: { sheetId: balancesSheetId, dimension: 'COLUMNS', startIndex: 0, endIndex: 6 }, properties: { pixelSize: 175 }, fields: 'pixelSize' } },
+    { repeatCell: { range: { sheetId: balancesSheetId, startRowIndex: 0, endRowIndex: 1 }, cell: { userEnteredFormat: { textFormat: { bold: true, fontSize: 13 } } }, fields: 'userEnteredFormat.textFormat' } },
+    { repeatCell: { range: { sheetId: balancesSheetId, startRowIndex: 3, endRowIndex: 4, startColumnIndex: 0, endColumnIndex: 6 }, cell: { userEnteredFormat: { textFormat: { bold: true }, backgroundColor: { red: 0.93, green: 0.95, blue: 1 } } }, fields: 'userEnteredFormat(textFormat,backgroundColor)' } }
+  ];
+  try {
+    await apiFetch(`${SHEETS_BASE}/${spreadsheetId}:batchUpdate`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ requests })
+    });
+  } catch (_) {}
+}
+
 async function deleteRow(spreadsheetId, sheetId, oneBasedRow) {
   return apiFetch(`${SHEETS_BASE}/${spreadsheetId}:batchUpdate`, {
     method: 'POST',
@@ -377,10 +411,65 @@ function columnLetter(zeroIdx) {
   return s;
 }
 
-function toTripCode(tripName, tripId) {
-  const cleaned = tripName.replace(/[^A-Za-z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 24) || 'Trip';
-  return `${cleaned}_${tripId.slice(-4) || '01'}`;
+// --- Dates: Google Sheets turns "2026-12-12" into a serial number (46368) ---
+const SHEETS_EPOCH_MS = Date.UTC(1899, 11, 30);
+function normalizeDate(raw) {
+  const text = String(raw == null ? '' : raw).trim().replace(/^'/, '').trim();
+  if (!text) return '';
+  if (/^-?\d+(\.\d+)?$/.test(text)) {
+    const n = Number(text);
+    if (n < 20000 || n > 80000) return text;
+    return new Date(SHEETS_EPOCH_MS + Math.floor(n) * 86400000).toISOString().slice(0, 10);
+  }
+  if (/^\d{4}-\d{2}-\d{2}/.test(text)) return text.slice(0, 10);
+  const us = text.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
+  if (us) return `${us[3]}-${us[1].padStart(2, '0')}-${us[2].padStart(2, '0')}`;
+  return text;
 }
+// Written with a leading apostrophe so Sheets keeps it as plain text.
+function textCell(v) { return v ? `'${v}` : ''; }
+function dateCell(v) { return textCell(normalizeDate(v)); }
+function formatLongDate(iso) {
+  const d = new Date(`${normalizeDate(iso)}T00:00:00Z`);
+  if (isNaN(d)) return iso;
+  return d.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', timeZone: 'UTC' });
+}
+function formatLongDateFull(iso) {
+  const d = new Date(`${normalizeDate(iso)}T00:00:00Z`);
+  if (isNaN(d)) return iso;
+  return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' });
+}
+function formatFullDate(iso) {
+  const d = new Date(`${normalizeDate(iso)}T00:00:00Z`);
+  if (isNaN(d)) return iso;
+  return d.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', timeZone: 'UTC' });
+}
+
+// --- Tab names: "<Trip name> Expenses" (no IDs, no underscores) ---
+function cleanTabBase(tripName) {
+  const cleaned = (tripName || '').replace(/['\u2019]/g, '').replace(/[\[\]*?:/\\]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 60).trim();
+  return cleaned || 'Trip';
+}
+function buildTabNames(tripName, existingTitles) {
+  const taken = new Set(Object.keys(existingTitles || {}).map((t) => t.toLowerCase()));
+  const base = cleanTabBase(tripName);
+  for (let counter = 1; ; counter++) {
+    const prefix = counter === 1 ? base : `${base} ${counter}`;
+    const names = {
+      settings: `${prefix} Settings`, expenses: `${prefix} Expenses`, agenda: `${prefix} Agenda`,
+      photos: `${prefix} Photos`, balances: `${prefix} Balances`
+    };
+    if (!Object.values(names).some((n) => taken.has(n.toLowerCase()))) return names;
+  }
+}
+function defaultTabName(tripName, suffix) { return `${cleanTabBase(tripName)} ${suffix}`; }
+function siblingTabName(expensesTabName, suffix) {
+  if (expensesTabName.endsWith(' Expenses') || expensesTabName.endsWith('_Expenses')) {
+    return expensesTabName.slice(0, -'Expenses'.length) + suffix;
+  }
+  return `${expensesTabName} ${suffix}`;
+}
+function quoteTab(tab) { return `'${tab.replace(/'/g, "''")}'`; }
 
 function extractSpreadsheetId(input) {
   const t = (input || '').trim();
@@ -587,46 +676,82 @@ function simplifyTransfers(nodes) {
   return res;
 }
 
-function buildExpensesTopBlock(tripName, baseCurrency, roster, settlements = []) {
-  const fixedLen = 12;
-  const blankFixed = () => Array(fixedLen).fill('');
-  const row1 = [`QMAT Trips — ${tripName}`, 'Base Currency', baseCurrency];
-  const row2 = blankFixed(); row2[0] = 'Summary';
-  const row3 = blankFixed(); row3[0] = `Expense Paid (${baseCurrency})`;
-  const row4 = blankFixed(); row4[0] = `Expense Share (${baseCurrency})`;
-  const row5 = blankFixed(); row5[0] = `Payments Sent (${baseCurrency})`;
-  const row6 = blankFixed(); row6[0] = `Payments Received (${baseCurrency})`;
-  const row7 = blankFixed(); row7[0] = `Net Balance (${baseCurrency})`;
-  const row8 = blankFixed(); row8[0] = `Total Outflow (${baseCurrency})`;
-  const row13 = blankFixed(); row13[0] = 'PersonIDs';
-  const row14 = ['EntryID', 'Date', 'Type', 'Title', 'Category', 'PaidBy', 'OriginalAmount', 'Currency', 'FXRateToBase', 'BaseAmount', 'SplitMode', 'Notes'];
+const EXPENSES_FIXED_HEADERS = ['EntryID', 'Date', 'Type', 'Title', 'Category', 'PaidBy', 'OriginalAmount', 'Currency', 'FXRateToBase', 'BaseAmount', 'SplitMode', 'Notes'];
+const EXP_FIRST_DATA_ROW = 2;
+const LEGACY_EXP_HEADER_ROW = 14;
 
-  roster.forEach((p, idx) => {
-    const col = columnLetter(fixedLen + idx);
-    row2.push(p.displayName);
-    row3.push(`=SUMIFS($J$15:$J, $C$15:$C, "EXPENSE", $F$15:$F, ${col}$2)`);
-    row4.push(`=SUMIFS(${col}$15:${col}, $C$15:$C, "EXPENSE")`);
-    row5.push(`=SUMIFS($J$15:$J, $C$15:$C, "PAYMENT", $F$15:$F, ${col}$2)`);
-    row6.push(`=SUMIFS(${col}$15:${col}, $C$15:$C, "PAYMENT")`);
-    row7.push(`=${col}3-${col}4+${col}5-${col}6`);
-    row8.push(`=SUMIF($F$15:$F, ${col}$2, $J$15:$J)`);
-    row13.push(p.personId);
-    row14.push(p.displayName);
+function buildExpensesHeaderRow(roster) {
+  return [...EXPENSES_FIXED_HEADERS, ...roster.map((p) => p.displayName)];
+}
+
+// Formula-driven Balances tab: every number is a live formula over the Expenses tab.
+function buildBalancesRows(tripName, baseCurrency, expensesTabName, roster, settlements) {
+  const exp = quoteTab(expensesTabName);
+  const firstCol = columnLetter(12);
+  const lastCol = columnLetter(12 + 40);
+  const personBlock = `${exp}!$${firstCol}$2:$${lastCol}`;
+  const personHeader = `${exp}!$${firstCol}$1:$${lastCol}$1`;
+  const typeCol = `${exp}!$C$2:$C`;
+  const payerCol = `${exp}!$F$2:$F`;
+  const baseAmountCol = `${exp}!$J$2:$J`;
+  const rows = [];
+  rows.push([`${tripName} - Balances`]);
+  rows.push(['Balance = paid for the group - their share + payments sent - payments received. A positive balance means the group owes that person; a negative balance means they owe the group.']);
+  rows.push(['']);
+  rows.push(['Person', `Paid for group (${baseCurrency})`, `Their share (${baseCurrency})`, `Payments sent (${baseCurrency})`, `Payments received (${baseCurrency})`, `Balance (${baseCurrency})`]);
+  const firstPersonRow = rows.length + 1;
+  roster.forEach((person, i) => {
+    const r = firstPersonRow + i;
+    const shareColumn = `INDEX(${personBlock}, 0, MATCH($A${r}, ${personHeader}, 0))`;
+    rows.push([
+      person.displayName,
+      `=SUMIFS(${baseAmountCol}, ${typeCol}, "EXPENSE", ${payerCol}, $A${r})`,
+      `=IFERROR(SUMIFS(${shareColumn}, ${typeCol}, "EXPENSE"), 0)`,
+      `=SUMIFS(${baseAmountCol}, ${typeCol}, "PAYMENT", ${payerCol}, $A${r})`,
+      `=IFERROR(SUMIFS(${shareColumn}, ${typeCol}, "PAYMENT"), 0)`,
+      `=ROUND(B${r}-C${r}+D${r}-E${r}, 2)`
+    ]);
   });
-
-  const rows = [row1, row2, row3, row4, row5, row6, row7, row8];
-  rows.push(['Simplified Settlements (Who Owes Who)', 'From', 'To', `Amount (${baseCurrency})`]);
-  for (let i = 0; i < 3; i++) {
-    const t = settlements[i];
-    rows.push(t ? [`Settlement ${i + 1}`, t.fromName, t.toName, t.amount.toFixed(2)] : [i === 0 && !settlements.length ? 'All settled up' : '']);
+  const lastPersonRow = firstPersonRow + roster.length - 1;
+  if (roster.length) {
+    rows.push([
+      'Total (should be 0.00 in Balance)',
+      `=SUM(B${firstPersonRow}:B${lastPersonRow})`, `=SUM(C${firstPersonRow}:C${lastPersonRow})`,
+      `=SUM(D${firstPersonRow}:D${lastPersonRow})`, `=SUM(E${firstPersonRow}:E${lastPersonRow})`,
+      `=ROUND(SUM(F${firstPersonRow}:F${lastPersonRow}), 2)`
+    ]);
   }
-  rows.push(row13, row14);
+  rows.push(['']);
+  rows.push(['Who pays whom']);
+  rows.push(['From', 'To', `Amount (${baseCurrency})`]);
+  const firstTransferRow = rows.length + 1;
+  if (!settlements.length) {
+    rows.push(['All settled up']);
+  } else {
+    const rowById = {};
+    roster.forEach((p, i) => { rowById[p.personId] = firstPersonRow + i; });
+    settlements.forEach((t, k) => {
+      const r = firstTransferRow + k;
+      const dRow = rowById[t.fromPersonId], cRow = rowById[t.toPersonId];
+      if (!dRow || !cRow) { rows.push([t.fromName, t.toName, t.amount.toFixed(2)]); return; }
+      const prevLast = r - 1;
+      const debtorLeft = k > 0
+        ? `-$F$${dRow}-SUMIF($A$${firstTransferRow}:$A$${prevLast}, $A$${dRow}, $C$${firstTransferRow}:$C$${prevLast})`
+        : `-$F$${dRow}`;
+      const creditorLeft = k > 0
+        ? `$F$${cRow}-SUMIF($B$${firstTransferRow}:$B$${prevLast}, $A$${cRow}, $C$${firstTransferRow}:$C$${prevLast})`
+        : `$F$${cRow}`;
+      rows.push([`=$A$${dRow}`, `=$A$${cRow}`, `=ROUND(MIN(${debtorLeft}, ${creditorLeft}), 2)`]);
+    });
+    rows.push(['']);
+    rows.push(['Each payment is the smaller of what the payer still owes and what the receiver is still owed, after the payments listed above it.']);
+  }
   return rows;
 }
 
 function buildExpenseSheetRow(entry, roster, rowNum) {
   const base = [
-    entry.entryId, entry.date, entry.type, entry.title, entry.category, entry.paidByName,
+    entry.entryId, dateCell(entry.date), entry.type, entry.title, entry.category, entry.paidByName,
     entry.originalAmount.toFixed(2), entry.currency, String(entry.fxRateToBase),
     `=G${rowNum}*I${rowNum}`, entry.splitMode, entry.notes || ''
   ];
@@ -650,8 +775,8 @@ function buildSettingsRows(summary, currencies, fxHistory, roster) {
     ['TripID', summary.tripId],
     ['TripName', summary.tripName],
     ['Destination', summary.destination],
-    ['StartDate', summary.startDate],
-    ['EndDate', summary.endDate],
+    ['StartDate', dateCell(summary.startDate)],
+    ['EndDate', dateCell(summary.endDate)],
     ['BaseCurrency', summary.baseCurrency],
     ['CoverPhotoUrl', summary.coverPhotoUrl],
     ['ActiveCurrencies', currencies.join(',')],
@@ -660,7 +785,7 @@ function buildSettingsRows(summary, currencies, fxHistory, roster) {
     [''],
     ['FX_RATES', 'CurrencyCode', 'RateToBase']
   ];
-  fxHistory.forEach((r) => rows.push([r.effectiveTimestamp, r.currencyCode, String(r.rateToBase)]));
+  fxHistory.forEach((r) => rows.push([textCell(r.effectiveTimestamp), r.currencyCode, String(r.rateToBase)]));
   rows.push([''], ['ROSTER', 'DisplayName', 'GroupType', 'LinkedPartnerOf', 'Active']);
   roster.forEach((p) => rows.push([p.personId, p.displayName, p.groupType, p.linkedPartnerOf || '', p.active ? 'TRUE' : 'FALSE']));
   return rows;
@@ -718,14 +843,15 @@ async function refreshAllTrips() {
       const tripId = (r[0] || '').trim();
       const tripName = (r[1] || '').trim();
       if (!tripId || !tripName) return null;
-      const expTab = r[8] || `${toTripCode(tripName, tripId)}_Expenses`;
+      const expTab = r[8] || defaultTabName(tripName, 'Expenses');
       return {
-        tripId, tripName, destination: r[2] || '', startDate: r[3] || '', endDate: r[4] || '',
+        tripId, tripName, destination: r[2] || '', startDate: normalizeDate(r[3]), endDate: normalizeDate(r[4]),
         baseCurrency: r[5] || 'USD', coverPhotoUrl: r[6] || '', driveFolderId: r[7] || '',
         expensesTabName: expTab,
-        agendaTabName: r[9] || `${toTripCode(tripName, tripId)}_Agenda`,
-        settingsTabName: r[10] || `${toTripCode(tripName, tripId)}_Settings`,
-        photosTabName: expTab.replace(/_Expenses$/, '') + '_Photos',
+        agendaTabName: r[9] || siblingTabName(expTab, 'Agenda'),
+        settingsTabName: r[10] || siblingTabName(expTab, 'Settings'),
+        photosTabName: siblingTabName(expTab, 'Photos'),
+        balancesTabName: siblingTabName(expTab, 'Balances'),
         status: (r[11] || 'Active').toLowerCase() === 'archived' ? 'Archived' : 'Active'
       };
     }).filter(Boolean);
@@ -758,10 +884,13 @@ async function refreshAllTrips() {
 }
 
 async function loadWorkspace(summary) {
-  await ensureTabsExist(state.spreadsheetId, [
-    summary.settingsTabName, summary.expensesTabName, summary.agendaTabName, summary.photosTabName
-  ]);
-  const [sRows, eRows, aRows, pRows] = await Promise.all([
+  const balancesTab = summary.balancesTabName || siblingTabName(summary.expensesTabName, 'Balances');
+  summary = { ...summary, balancesTabName: balancesTab };
+  const existingTabs = await getSheetMap(state.spreadsheetId);
+  const balancesWasMissing = !(balancesTab in existingTabs);
+  const required = [summary.settingsTabName, summary.expensesTabName, summary.agendaTabName, summary.photosTabName, balancesTab];
+  const tabIds = required.every((t) => t in existingTabs) ? existingTabs : await ensureTabsExist(state.spreadsheetId, required);
+  let [sRows, eRows, aRows, pRows] = await Promise.all([
     getValues(state.spreadsheetId, `'${summary.settingsTabName}'!A1:F200`),
     getValues(state.spreadsheetId, `'${summary.expensesTabName}'!A1:AZ1000`),
     getValues(state.spreadsheetId, `'${summary.agendaTabName}'!A1:AZ200`),
@@ -796,8 +925,8 @@ async function loadWorkspace(summary) {
     ...summary,
     tripName: kv.TripName || summary.tripName,
     destination: kv.Destination || summary.destination,
-    startDate: kv.StartDate || summary.startDate,
-    endDate: kv.EndDate || summary.endDate,
+    startDate: normalizeDate(kv.StartDate) || summary.startDate,
+    endDate: normalizeDate(kv.EndDate) || summary.endDate,
     baseCurrency,
     coverPhotoUrl: kv.CoverPhotoUrl || summary.coverPhotoUrl,
     driveFolderId: kv.DriveFolderId || summary.driveFolderId,
@@ -805,41 +934,35 @@ async function loadWorkspace(summary) {
   };
   const finalRoster = roster.length ? roster : [...PRESET_CORE];
 
-  // Parse expenses
-  const expenses = [];
-  if (eRows.length >= 15) {
-    const idRow = eRows[12] || [], hdrRow = eRows[13] || [];
-    const colToPid = {};
-    const maxC = Math.max(idRow.length, hdrRow.length);
-    for (let c = 12; c < maxC; c++) {
-      const pid = (idRow[c] || '').trim();
-      const nm = (hdrRow[c] || '').trim();
-      const found = finalRoster.find((p) => p.personId === pid) || finalRoster.find((p) => p.displayName === nm);
-      if (found) colToPid[c] = found.personId;
-    }
-    for (let r = 14; r < eRows.length; r++) {
-      const row = eRows[r];
-      const entryId = (row[0] || '').trim();
-      if (!entryId) continue;
-      const paidByName = (row[5] || '').trim();
-      const orig = Number(row[6]) || 0;
-      const fx = Number(row[8]) || 1;
-      const base = row[9] !== '' && !isNaN(Number(row[9])) ? Number(row[9]) : roundCents(orig * fx);
-      const alloc = {};
-      Object.entries(colToPid).forEach(([c, pid]) => {
-        const v = Number(row[c]) || 0;
-        if (v > 0) alloc[pid] = roundCents(v);
-      });
-      expenses.push({
-        entryId, date: row[1] || '', type: (row[2] || 'EXPENSE').toUpperCase(),
-        title: row[3] || '', category: row[4] || 'Other',
-        paidByPersonId: resolvePersonId(finalRoster, '', paidByName) || '',
-        paidByName, originalAmount: orig, currency: row[7] || baseCurrency,
-        fxRateToBase: fx, baseAmount: roundCents(base),
-        splitMode: row[10] || 'EQUAL', notes: row[11] || '',
-        allocationsByPersonId: alloc, sheetRowNumber: r + 1
-      });
-    }
+  // Expenses: current layout has the header on row 1. Older trips have a summary block on top.
+  const a1 = ((eRows[0] || [])[0] || '').trim();
+  const legacyHdr = ((eRows[LEGACY_EXP_HEADER_ROW - 1] || [])[0] || '').trim();
+  let layoutChanged = false;
+  let expenses;
+  if (a1 === 'EntryID') {
+    expenses = parseExpenseRows(eRows, finalRoster, 0, null, baseCurrency);
+  } else if (legacyHdr === 'EntryID' || a1.startsWith('QMAT Trips')) {
+    const old = parseExpenseRows(eRows, finalRoster, LEGACY_EXP_HEADER_ROW - 1, LEGACY_EXP_HEADER_ROW - 2, baseCurrency);
+    const backup = `${summary.expensesTabName} (old layout)`.slice(0, 100);
+    if (!(backup in tabIds)) await duplicateSheet(state.spreadsheetId, tabIds[summary.expensesTabName], backup);
+    const grid = [buildExpensesHeaderRow(finalRoster), ...old.map((e, i) => buildExpenseSheetRow(e, finalRoster, EXP_FIRST_DATA_ROW + i))];
+    await clearRange(state.spreadsheetId, `'${summary.expensesTabName}'!A1:AZ1000`);
+    await updateValues(state.spreadsheetId, `'${summary.expensesTabName}'!A1`, grid);
+    eRows = await getValues(state.spreadsheetId, `'${summary.expensesTabName}'!A1:AZ1000`);
+    expenses = parseExpenseRows(eRows, finalRoster, 0, null, baseCurrency);
+    layoutChanged = true;
+  } else if (eRows.every((row) => row.every((c) => !String(c).trim()))) {
+    await updateValues(state.spreadsheetId, `'${summary.expensesTabName}'!A1`, [buildExpensesHeaderRow(finalRoster)]);
+    expenses = [];
+    layoutChanged = true;
+  } else {
+    throw new Error(`The '${summary.expensesTabName}' tab does not look like a QMAT Trips expenses tab.`);
+  }
+  if (balancesWasMissing || layoutChanged) {
+    try {
+      await writeBalancesTab({ ...updatedSummary, balancesTabName: balancesTab }, baseCurrency, finalRoster, expenses);
+    } catch (_) {}
+    await formatTripTabs(state.spreadsheetId, tabIds[summary.expensesTabName], tabIds[balancesTab], finalRoster.length);
   }
 
   // Parse agenda
@@ -849,7 +972,7 @@ async function loadWorkspace(summary) {
     const linksIdx = hdr.indexOf('LinksAndNotes');
     for (let r = 1; r < aRows.length; r++) {
       const row = aRows[r];
-      const date = (row[0] || '').trim();
+      const date = normalizeDate(row[0]);
       if (!date) continue;
       const personPlans = {};
       for (let c = 5; c < hdr.length; c++) {
@@ -869,20 +992,61 @@ async function loadWorkspace(summary) {
   const photos = pRows.map((row) => {
     if (!row[0] || !row[6]) return null;
     return {
-      photoId: row[0], uploadedAt: row[1] || '', uploadedBy: row[2] || '',
-      dayDate: row[3] || '', caption: row[4] || '', driveFileId: row[5] || '',
+      photoId: row[0], uploadedAt: String(row[1] || '').replace(/^'/, ''), uploadedBy: row[2] || '',
+      dayDate: normalizeDate(row[3]), caption: row[4] || '', driveFileId: row[5] || '',
       imageUrl: row[6], mimeType: row[7] || 'image/jpeg'
     };
   }).filter(Boolean);
 
-  return { summary: updatedSummary, baseCurrency, activeCurrencies, fxRateHistory, roster: finalRoster, expenses, agendaDays, photos };
+  return { summary: { ...updatedSummary, balancesTabName: balancesTab }, baseCurrency, activeCurrencies, fxRateHistory, roster: finalRoster, expenses, agendaDays, photos };
 }
 
-async function syncSettlementSummary(ws, entries) {
-  const balances = computeBalances(ws.roster, entries);
+function parseExpenseRows(eRows, roster, headerIdx, idIdx, baseCurrency) {
+  const expenses = [];
+  if (eRows.length <= headerIdx + 1) return expenses;
+  const idRow = idIdx != null ? (eRows[idIdx] || []) : [];
+  const hdrRow = eRows[headerIdx] || [];
+  const colToPid = {};
+  const maxC = Math.max(idRow.length, hdrRow.length);
+  for (let c = 12; c < maxC; c++) {
+    const pid = (idRow[c] || '').trim();
+    const nm = (hdrRow[c] || '').trim();
+    const found = (pid && roster.find((p) => p.personId === pid)) || roster.find((p) => p.displayName === nm);
+    if (found) colToPid[c] = found.personId;
+  }
+  for (let r = headerIdx + 1; r < eRows.length; r++) {
+    const row = eRows[r];
+    const entryId = (row[0] || '').trim();
+    if (!entryId) continue;
+    const paidByName = (row[5] || '').trim();
+    const orig = Number(row[6]) || 0;
+    const fx = Number(row[8]) || 1;
+    const base = row[9] !== '' && !isNaN(Number(row[9])) ? Number(row[9]) : roundCents(orig * fx);
+    const alloc = {};
+    Object.entries(colToPid).forEach(([c, pid]) => {
+      const v = Number(row[c]) || 0;
+      if (v > 0) alloc[pid] = roundCents(v);
+    });
+    expenses.push({
+      entryId, date: normalizeDate(row[1]), type: (row[2] || 'EXPENSE').toUpperCase(),
+      title: row[3] || '', category: row[4] || 'Other',
+      paidByPersonId: resolvePersonId(roster, '', paidByName) || '',
+      paidByName, originalAmount: orig, currency: row[7] || baseCurrency,
+      fxRateToBase: fx, baseAmount: roundCents(base),
+      splitMode: row[10] || 'EQUAL', notes: row[11] || '',
+      allocationsByPersonId: alloc, sheetRowNumber: r + 1
+    });
+  }
+  return expenses;
+}
+
+// Rewrites the Balances tab: numbers are live formulas; only the person list and pairing come from the app.
+async function writeBalancesTab(summary, baseCurrency, roster, entries) {
+  const balances = computeBalances(roster, entries);
   const transfers = simplifyTransfers(balances.map((b) => ({ id: b.person.personId, name: b.person.displayName, net: b.netBalance })));
-  const topBlock = buildExpensesTopBlock(ws.summary.tripName, ws.baseCurrency, ws.roster, transfers);
-  await updateValues(state.spreadsheetId, `'${ws.summary.expensesTabName}'!A1`, topBlock);
+  const rows = buildBalancesRows(summary.tripName, baseCurrency, summary.expensesTabName, roster, transfers);
+  await clearRange(state.spreadsheetId, `'${summary.balancesTabName}'!A1:H200`);
+  await updateValues(state.spreadsheetId, `'${summary.balancesTabName}'!A1`, rows);
 }
 
 // --- Rendering & UI ---
@@ -997,24 +1161,28 @@ function renderTripHub() {
           const totalSpend = (ws?.expenses || []).filter((e) => e.type === 'EXPENSE').reduce((s, e) => s + e.baseAmount, 0);
           const bals = ws ? computeBalances(ws.roster, ws.expenses) : [];
           const myBal = bals.find((b) => b.person.displayName.toLowerCase() === state.selectedIdentity.toLowerCase())?.netBalance || 0;
-          const pillCls = myBal > 0.01 ? 'pill-green' : myBal < -0.01 ? 'pill-amber' : 'pill-ice';
-          const pillTxt = myBal > 0.01 ? `You are owed ${formatMoney(myBal, t.baseCurrency)}` : myBal < -0.01 ? `You owe ${formatMoney(-myBal, t.baseCurrency)}` : 'Settled up';
+          const myRow = bals.find((b) => b.person.displayName.toLowerCase() === state.selectedIdentity.toLowerCase());
+          const myShare = myRow?.expenseShare || 0;
+          const balLabel = myBal > 0.01 ? 'You get back' : myBal < -0.01 ? 'You owe' : "You're even";
+          const balValue = Math.abs(myBal) > 0.01 ? formatMoney(Math.abs(myBal), t.baseCurrency) : formatMoney(0, t.baseCurrency);
+          const balCls = myBal > 0.01 ? 'pill-green' : myBal < -0.01 ? 'pill-amber' : 'pill-ice';
           return `
             <div class="card trip-card" data-trip="${esc(t.tripId)}">
               <div class="trip-banner">
                 ${t.coverPhotoUrl ? `<img src="${esc(t.coverPhotoUrl)}" alt="${esc(t.tripName)}" />` : ''}
                 <div class="trip-scrim">
                   <div class="trip-title">${esc(t.tripName)}</div>
-                  <div class="trip-meta">${esc([t.destination, `${t.startDate} – ${t.endDate}`].filter(Boolean).join(' · '))}</div>
+                  <div class="trip-meta">${esc([t.destination, [t.startDate, t.endDate].filter(Boolean).map(formatLongDateFull).join(' to ')].filter(Boolean).join(' · '))}</div>
                 </div>
               </div>
               <div class="trip-body">
                 <div class="chips-scroll" style="margin-bottom:10px;">
                   ${roster.map((p) => `<span class="chip ${p.displayName.toLowerCase() === state.selectedIdentity.toLowerCase() ? 'active' : ''}">${esc(p.displayName)}</span>`).join('')}
                 </div>
-                <div style="display:flex; justify-content:space-between; align-items:center;">
-                  <span class="pill ${pillCls}">${pillTxt}</span>
-                  <span class="muted">Spend: ${formatMoney(totalSpend, t.baseCurrency)}</span>
+                <div class="money-stats">
+                  <div class="money-stat"><div class="money-stat-label">Group spent</div><div class="money-stat-value">${formatMoney(totalSpend, t.baseCurrency)}</div></div>
+                  <div class="money-stat"><div class="money-stat-label">Your share</div><div class="money-stat-value">${formatMoney(myShare, t.baseCurrency)}</div></div>
+                  <div class="money-stat ${balCls}"><div class="money-stat-label">${balLabel}</div><div class="money-stat-value">${balValue}</div></div>
                 </div>
               </div>
             </div>`;
@@ -1095,45 +1263,69 @@ function renderExpensesTab(ws) {
     ? simplifyTransfers(couples.map((c) => ({ id: c.primaryPersonId, name: c.displayLabel, net: c.netBalance })))
     : simplifyTransfers(bals.map((b) => ({ id: b.person.personId, name: b.person.displayName, net: b.netBalance })));
 
-  const sorted = [...ws.expenses].sort((a, b) => (b.date || '').localeCompare(a.date || '') || (b.sheetRowNumber || 0) - (a.sheetRowNumber || 0));
+  const view = state.expView;
+  const showSettle = view === 'settle' || view === 'all';
+  const showBal = view === 'balances' || view === 'all';
+  const showLog = view === 'expenses' || view === 'all';
+  const payments = ws.expenses.filter((e) => e.type === 'PAYMENT');
+  const sorted = [...ws.expenses].filter((e) => e.type === 'EXPENSE').sort((a, b) => (b.date || '').localeCompare(a.date || '') || (b.sheetRowNumber || 0) - (a.sheetRowNumber || 0));
   const grouped = {};
   sorted.forEach((e) => { (grouped[e.date] ||= []).push(e); });
+  const money = (n) => formatMoney(n, ws.baseCurrency);
+  const people = state.coupleView ? couples : bals;
 
-  return `
+  const settleCard = showSettle ? `
     <div class="card">
-      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
-        <h3 style="margin:0;">Balances &amp; Who Owes Who</h3>
-        <label style="font-size:12px; font-weight:600; display:flex; align-items:center; gap:5px; cursor:pointer;">
-          <input type="checkbox" id="coupleToggle" ${state.coupleView ? 'checked' : ''} /> Couple View
-        </label>
-      </div>
-      ${(state.coupleView ? couples : bals).map((b) => {
+      <div class="section-label">Who pays whom</div>
+      ${transfers.length === 0 ? `<div class="muted" style="color:var(--green); font-weight:600;">Everyone is settled up.</div>` : transfers.map((t, idx) => `
+        <div class="settle-row">
+          <div class="settle-names">
+            <div class="settle-from">${esc(t.fromName)}</div>
+            <div class="settle-to">pays ${esc(t.toName)}</div>
+          </div>
+          <div class="settle-right">
+            <strong class="settle-amt">${money(t.amount)}</strong>
+            <button class="btn-outline btn-sm record-pay-btn" data-idx="${idx}">Record payment</button>
+          </div>
+        </div>`).join('')}
+      ${payments.length ? `<div class="section-label" style="margin-top:14px;">Payments already made</div>
+        ${payments.map((e) => {
+          const to = Object.keys(e.allocationsByPersonId).map((pid) => ws.roster.find((p) => p.personId === pid)?.displayName).filter(Boolean).join(', ');
+          return `<div class="settle-row exp-row" data-entry="${esc(e.entryId)}" style="cursor:pointer;">
+            <div class="settle-names"><div class="settle-from">${esc(e.paidByName)}</div><div class="settle-to">paid ${esc(to)} &middot; ${esc(formatLongDate(e.date))}</div></div>
+            <strong class="settle-amt">${money(e.baseAmount)}</strong>
+          </div>`;
+        }).join('')}` : ''}
+    </div>` : '';
+
+  const balCard = showBal ? `
+    <div class="card">
+      <div class="section-label">Balances</div>
+      <div class="muted" style="font-size:12px; margin-bottom:6px;">Paid = what each person put in for the group. Share = what they used.</div>
+      ${people.map((b) => {
         const label = state.coupleView ? b.displayLabel : b.person.displayName;
         const net = b.netBalance;
         const cls = net > 0.01 ? 'pill-green' : net < -0.01 ? 'pill-amber' : 'pill-ice';
-        const sign = net > 0.01 ? '+' : net < -0.01 ? '-' : '';
+        const txt = net > 0.01 ? `Gets back ${money(net)}` : net < -0.01 ? `Owes ${money(-net)}` : 'Settled up';
         return `<div class="bal-row">
           <div>
             <strong>${esc(label)}</strong>
-            <div class="muted" style="font-size:12px;">Paid ${formatMoney(b.expensePaid, ws.baseCurrency)} &middot; Share ${formatMoney(b.expenseShare, ws.baseCurrency)}</div>
+            <div class="muted" style="font-size:12px;">Paid ${money(b.expensePaid)} &middot; Share ${money(b.expenseShare)}</div>
           </div>
-          <span class="pill ${cls}">${sign}${formatMoney(Math.abs(net), ws.baseCurrency)}</span>
+          <span class="pill ${cls}">${txt}</span>
         </div>`;
       }).join('')}
-      <hr style="border:none; border-top:1px solid var(--border); margin:10px 0;" />
-      <div style="font-size:13px; font-weight:700; color:var(--cobalt); margin-bottom:6px;">Settle Up</div>
-      ${transfers.length === 0 ? `<div class="muted" style="color:var(--green);">Everyone is all settled up!</div>` : transfers.map((t, idx) => `
-        <div style="display:flex; justify-content:space-between; align-items:center; background:var(--ice); padding:8px 10px; border-radius:10px; margin-bottom:6px;">
-          <span style="font-size:13px;"><strong>${esc(t.fromName)}</strong> &rarr; <strong>${esc(t.toName)}</strong></span>
-          <div style="display:flex; align-items:center; gap:6px;">
-            <strong style="color:var(--cobalt); font-size:13px;">${formatMoney(t.amount, ws.baseCurrency)}</strong>
-            <button class="btn-outline btn-sm record-pay-btn" data-idx="${idx}">Record</button>
-          </div>
-        </div>`).join('')}
-    </div>
+    </div>` : '';
 
-    ${Object.keys(grouped).length === 0 ? `<div class="card" style="text-align:center;">No expenses logged yet.</div>` : Object.entries(grouped).map(([date, list]) => `
-      <div class="muted" style="font-weight:700; margin:12px 0 6px;">${esc(date)}</div>
+  return `
+    <div class="seg" id="expViewSeg" style="margin-bottom:10px;">
+      ${[['settle', 'Settle up'], ['balances', 'Balances'], ['expenses', 'Expenses'], ['all', 'All']].map(([k, l]) => `<button data-view="${k}" class="${view === k ? 'active' : ''}">${l}</button>`).join('')}
+    </div>
+    ${showSettle || showBal ? `<label class="couple-row"><input type="checkbox" id="coupleToggle" ${state.coupleView ? 'checked' : ''} /> Couple view (combine partners)</label>` : ''}
+    ${settleCard}
+    ${balCard}
+    ${!showLog ? '' : Object.keys(grouped).length === 0 ? `<div class="card" style="text-align:center;">No expenses logged yet.</div>` : Object.entries(grouped).map(([date, list]) => `
+      <div class="muted" style="font-weight:700; margin:12px 0 6px;">${esc(formatFullDate(date))}</div>
       ${list.map((e) => {
         const bens = Object.entries(e.allocationsByPersonId).filter(([, v]) => v > 0).map(([pid]) => ws.roster.find((p) => p.personId === pid)?.displayName).filter(Boolean);
         const adHoc = ['EXACT_AMOUNTS', 'SHARES', 'PERCENTAGES'].includes(e.splitMode);
@@ -1155,6 +1347,7 @@ function renderExpensesTab(ws) {
 
 function bindExpensesTab(ws) {
   document.getElementById('coupleToggle')?.addEventListener('change', () => { state.coupleView = !state.coupleView; render(); });
+  document.querySelectorAll('#expViewSeg button').forEach((b) => b.addEventListener('click', () => { state.expView = b.dataset.view; render(); }));
   document.getElementById('addExpenseBtn')?.addEventListener('click', () => openExpenseModal(ws, null, null));
   document.querySelectorAll('.exp-row').forEach((el) => {
     el.addEventListener('click', () => {
@@ -1209,8 +1402,9 @@ function renderAgendaTab(ws) {
         <div class="trip-banner" style="height:175px;">
           ${day.dayBannerImageUrl ? `<img src="${esc(day.dayBannerImageUrl)}" alt="${esc(day.dayTitle)}" />` : ''}
           <div class="trip-scrim">
-            <div style="font-size:12px; opacity:0.9;">Day ${day.dayNumber} &middot; ${formatShortDate(day.date)}</div>
-            <div class="trip-title">${esc(day.dayTitle || `Day ${day.dayNumber}`)}</div>
+            ${(!day.dayTitle || day.dayTitle === `Day ${day.dayNumber}`)
+              ? `<div style="font-size:12px; opacity:0.9;">Day ${day.dayNumber}</div><div class="trip-title">${esc(formatFullDate(day.date))}</div>`
+              : `<div style="font-size:12px; opacity:0.9;">Day ${day.dayNumber} &middot; ${esc(formatLongDate(day.date))}</div><div class="trip-title">${esc(day.dayTitle)}</div>`}
           </div>
           <button id="changeDayImgBtn" class="btn-outline btn-sm" style="position:absolute; top:10px; right:10px; background:rgba(255,255,255,0.92);">
             ${day.dayBannerImageUrl ? 'Change Image' : 'Add Day Image'}
@@ -1405,7 +1599,7 @@ async function saveSettingsAndIndex(ws, summary, currencies, fxHistory, roster, 
     const rIdx = idxRows.findIndex((r) => (r[0] || '').trim() === summary.tripId);
     if (rIdx >= 1) {
       await updateValues(state.spreadsheetId, `'Trips_Index'!A${rIdx + 1}:L${rIdx + 1}`, [[
-        summary.tripId, summary.tripName, summary.destination, summary.startDate, summary.endDate,
+        summary.tripId, summary.tripName, summary.destination, dateCell(summary.startDate), dateCell(summary.endDate),
         summary.baseCurrency, summary.coverPhotoUrl, summary.driveFolderId,
         summary.expensesTabName, summary.agendaTabName, summary.settingsTabName, summary.status
       ]]);
@@ -1427,19 +1621,19 @@ async function addPersonAndExpand(ws, newPerson) {
     await clearRange(state.spreadsheetId, `'${ws.summary.settingsTabName}'!A1:F200`);
     await updateValues(state.spreadsheetId, `'${ws.summary.settingsTabName}'!A1`, buildSettingsRows(ws.summary, ws.activeCurrencies, ws.fxRateHistory, updatedRoster));
 
-    const bals = computeBalances(updatedRoster, ws.expenses);
-    const transfers = simplifyTransfers(bals.map((b) => ({ id: b.person.personId, name: b.person.displayName, net: b.netBalance })));
-    const topBlock = buildExpensesTopBlock(ws.summary.tripName, ws.baseCurrency, updatedRoster, transfers);
     const existingExp = await getValues(state.spreadsheetId, `'${ws.summary.expensesTabName}'!A1:AZ1000`, 'FORMULA');
     const totalCols = 12 + updatedRoster.length;
-    const expandedExp = [...topBlock];
-    for (let r = 14; r < existingExp.length; r++) {
+    const expandedExp = [buildExpensesHeaderRow(updatedRoster)];
+    for (let r = 1; r < existingExp.length; r++) {
       const row = [...existingExp[r]];
+      if (row.every((c) => !String(c).trim())) continue;
       while (row.length < totalCols) row.push('0.00');
+      row[1] = dateCell(row[1]);
       expandedExp.push(row);
     }
     await clearRange(state.spreadsheetId, `'${ws.summary.expensesTabName}'!A1:AZ1000`);
     await updateValues(state.spreadsheetId, `'${ws.summary.expensesTabName}'!A1`, expandedExp);
+    try { await writeBalancesTab(ws.summary, ws.baseCurrency, updatedRoster, ws.expenses); } catch (_) {}
 
     const existingAg = await getValues(state.spreadsheetId, `'${ws.summary.agendaTabName}'!A1:AZ200`);
     const newHdr = ['Date', 'DayNumber', 'DayTitle', 'DayBannerImageUrl', 'SharedPlan', ...updatedRoster.map((p) => p.displayName), 'LinksAndNotes'];
@@ -1448,7 +1642,7 @@ async function addPersonAndExpand(ws, newPerson) {
     const expandedAg = [newHdr];
     for (let r = 1; r < existingAg.length; r++) {
       const old = existingAg[r];
-      const row = [old[0] || '', old[1] || String(r), old[2] || `Day ${r}`, old[3] || '', old[4] || ''];
+      const row = [dateCell(old[0] || ''), old[1] || String(r), old[2] || `Day ${r}`, old[3] || '', old[4] || ''];
       updatedRoster.forEach((p) => {
         const c = oldHdr.indexOf(p.displayName);
         row.push(c >= 5 && c !== oldLinksIdx ? (old[c] || '') : '');
@@ -1473,9 +1667,9 @@ async function saveAgendaDay(ws, day) {
   try {
     const tab = ws.summary.agendaTabName;
     const rows = await getValues(state.spreadsheetId, `'${tab}'!A1:A200`);
-    const rIdx = rows.findIndex((r) => (r[0] || '').trim() === day.date);
+    const rIdx = rows.findIndex((r) => normalizeDate(r[0]) === day.date);
     const values = [[
-      day.date, String(day.dayNumber), day.dayTitle, day.dayBannerImageUrl || '', day.sharedPlan || '',
+      dateCell(day.date), String(day.dayNumber), day.dayTitle, day.dayBannerImageUrl || '', day.sharedPlan || '',
       ...ws.roster.map((p) => day.personPlans?.[p.displayName] || ''),
       day.linksAndNotes || ''
     ]];
@@ -1614,8 +1808,9 @@ function openCreateTripModal() {
       state.syncStatus = 'syncing'; render();
       try {
         const tripId = uuid().slice(0, 8);
-        const code = toTripCode(tripName, tripId);
-        const expTab = `${code}_Expenses`, agTab = `${code}_Agenda`, setTab = `${code}_Settings`, phTab = `${code}_Photos`;
+        const existingTabs = await getSheetMap(state.spreadsheetId);
+        const names = buildTabNames(tripName, existingTabs);
+        const expTab = names.expenses, agTab = names.agenda, setTab = names.settings, phTab = names.photos, balTab = names.balances;
         let folderId = '';
         try {
           const root = await ensureDriveFolder('QMAT Trips Photos');
@@ -1624,9 +1819,9 @@ function openCreateTripModal() {
         const summary = {
           tripId, tripName, destination, startDate, endDate, baseCurrency, coverPhotoUrl,
           driveFolderId: folderId, expensesTabName: expTab, agendaTabName: agTab,
-          settingsTabName: setTab, photosTabName: phTab, status: 'Active'
+          settingsTabName: setTab, photosTabName: phTab, balancesTabName: balTab, status: 'Active'
         };
-        await ensureTabsExist(state.spreadsheetId, [setTab, expTab, agTab, phTab]);
+        const tabIds = await ensureTabsExist(state.spreadsheetId, [setTab, expTab, agTab, phTab, balTab]);
         const currencies = [...new Set([baseCurrency, ...(extraCurrency.length === 3 ? [extraCurrency] : [])])];
         const now = new Date().toISOString();
         const rates = [{ effectiveTimestamp: now, currencyCode: baseCurrency, rateToBase: 1.0 }];
@@ -1634,16 +1829,18 @@ function openCreateTripModal() {
           rates.push({ effectiveTimestamp: now, currencyCode: extraCurrency, rateToBase: extraRate });
         }
         await updateValues(state.spreadsheetId, `'${setTab}'!A1`, buildSettingsRows(summary, currencies, rates, roster));
-        await updateValues(state.spreadsheetId, `'${expTab}'!A1`, buildExpensesTopBlock(tripName, baseCurrency, roster, []));
+        await updateValues(state.spreadsheetId, `'${expTab}'!A1`, [buildExpensesHeaderRow(roster)]);
+        await updateValues(state.spreadsheetId, `'${balTab}'!A1`, buildBalancesRows(tripName, baseCurrency, expTab, roster, []));
+        await formatTripTabs(state.spreadsheetId, tabIds[expTab], tabIds[balTab], roster.length);
         const days = enumerateDays(startDate, endDate);
         const agRows = [
           ['Date', 'DayNumber', 'DayTitle', 'DayBannerImageUrl', 'SharedPlan', ...roster.map((p) => p.displayName), 'LinksAndNotes'],
-          ...days.map((d, i) => [d, String(i + 1), `Day ${i + 1}`, '', '', ...roster.map(() => ''), ''])
+          ...days.map((d, i) => [dateCell(d), String(i + 1), `Day ${i + 1}`, '', '', ...roster.map(() => ''), ''])
         ];
         await updateValues(state.spreadsheetId, `'${agTab}'!A1`, agRows);
         await updateValues(state.spreadsheetId, `'${phTab}'!A1:H1`, [['PhotoID', 'UploadedAt', 'UploadedBy', 'DayDate', 'Caption', 'DriveFileId', 'ImageUrl', 'MimeType']]);
         await appendValues(state.spreadsheetId, "'Trips_Index'!A:L", [[
-          summary.tripId, summary.tripName, summary.destination, summary.startDate, summary.endDate,
+          summary.tripId, summary.tripName, summary.destination, dateCell(summary.startDate), dateCell(summary.endDate),
           summary.baseCurrency, summary.coverPhotoUrl, summary.driveFolderId,
           summary.expensesTabName, summary.agendaTabName, summary.settingsTabName, summary.status
         ]]);
@@ -1782,13 +1979,13 @@ function openExpenseModal(ws, existing, prefill) {
         const map = await getSheetMap(state.spreadsheetId);
         const ids = await getValues(state.spreadsheetId, `'${tab}'!A1:A1000`);
         const idx = ids.findIndex((r) => (r[0] || '').trim() === existing.entryId);
-        if (idx >= 14) {
+        if (idx >= EXP_FIRST_DATA_ROW - 1) {
           await deleteRow(state.spreadsheetId, map[tab], idx + 1);
           const rem = ws.expenses.filter((x) => x.entryId !== existing.entryId);
           if (rem.length) {
-            await updateValues(state.spreadsheetId, `'${tab}'!A15`, rem.map((e, i) => buildExpenseSheetRow(e, ws.roster, 15 + i)));
+            await updateValues(state.spreadsheetId, `'${tab}'!A${EXP_FIRST_DATA_ROW}`, rem.map((e, i) => buildExpenseSheetRow(e, ws.roster, EXP_FIRST_DATA_ROW + i)));
           }
-          await syncSettlementSummary(ws, rem);
+          try { await writeBalancesTab(ws.summary, ws.baseCurrency, ws.roster, rem); } catch (_) {}
           state.workspaces[ws.summary.tripId] = await loadWorkspace(ws.summary);
         }
         state.syncStatus = 'synced'; showToast('Entry deleted.');
@@ -1829,23 +2026,23 @@ function openExpenseModal(ws, existing, prefill) {
         const tab = ws.summary.expensesTabName;
         const rowsA = await getValues(state.spreadsheetId, `'${tab}'!A1:A1000`);
         let matchRow = null;
-        for (let i = 14; i < rowsA.length; i++) {
+        for (let i = EXP_FIRST_DATA_ROW - 1; i < rowsA.length; i++) {
           if ((rowsA[i][0] || '').trim() === entry.entryId) { matchRow = i + 1; break; }
         }
         if (matchRow) {
           await updateValues(state.spreadsheetId, `'${tab}'!A${matchRow}`, [buildExpenseSheetRow(entry, ws.roster, matchRow)]);
         } else {
-          const nextRow = Math.max(rowsA.length + 1, 15);
-          await appendValues(state.spreadsheetId, `'${tab}'!A14`, [buildExpenseSheetRow(entry, ws.roster, nextRow)]);
-          const verify = await getValues(state.spreadsheetId, `'${tab}'!A15:A1000`);
+          const nextRow = Math.max(rowsA.length + 1, EXP_FIRST_DATA_ROW);
+          await appendValues(state.spreadsheetId, `'${tab}'!A1`, [buildExpenseSheetRow(entry, ws.roster, nextRow)]);
+          const verify = await getValues(state.spreadsheetId, `'${tab}'!A${EXP_FIRST_DATA_ROW}:A1000`);
           const fIdx = verify.findIndex((r) => (r[0] || '').trim() === entry.entryId);
           if (fIdx < 0) throw new Error('Read-after-write verification failed.');
-          if (15 + fIdx !== nextRow) {
-            await updateValues(state.spreadsheetId, `'${tab}'!A${15 + fIdx}`, [buildExpenseSheetRow(entry, ws.roster, 15 + fIdx)]);
+          if (EXP_FIRST_DATA_ROW + fIdx !== nextRow) {
+            await updateValues(state.spreadsheetId, `'${tab}'!A${EXP_FIRST_DATA_ROW + fIdx}`, [buildExpenseSheetRow(entry, ws.roster, EXP_FIRST_DATA_ROW + fIdx)]);
           }
         }
         const nextEntries = matchRow ? ws.expenses.map((x) => x.entryId === entry.entryId ? entry : x) : [...ws.expenses, entry];
-        await syncSettlementSummary(ws, nextEntries);
+        try { await writeBalancesTab(ws.summary, ws.baseCurrency, ws.roster, nextEntries); } catch (_) {}
         state.workspaces[ws.summary.tripId] = await loadWorkspace(ws.summary);
         state.syncStatus = 'synced'; showToast('Saved & verified.');
       } catch (e) { state.syncStatus = 'error'; showToast(e.message); }
@@ -1957,7 +2154,7 @@ function openPhotoUploadModal(ws, file) {
           dayDate, caption, driveFileId: fileId, imageUrl, mimeType: file.type || 'image/jpeg'
         };
         await appendValues(state.spreadsheetId, `'${ws.summary.photosTabName}'!A:H`, [[
-          photo.photoId, photo.uploadedAt, photo.uploadedBy, photo.dayDate, photo.caption, photo.driveFileId, photo.imageUrl, photo.mimeType
+          photo.photoId, textCell(photo.uploadedAt), photo.uploadedBy, dateCell(photo.dayDate), photo.caption, photo.driveFileId, photo.imageUrl, photo.mimeType
         ]]);
         state.workspaces[ws.summary.tripId] = { ...ws, photos: [photo, ...ws.photos] };
         state.syncStatus = 'synced'; showToast('Photo uploaded!');

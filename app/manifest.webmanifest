@@ -1,7 +1,7 @@
 {
   "name": "QMAT Trips",
   "short_name": "QMAT Trips",
-  "description": "Shared group trip expenses, Madeira-style daily itinerary, and photos-only album backed by Google Sheets & Drive.",
+  "description": "Shared group trip expenses, day-by-day trip plans, and photos-only album backed by Google Sheets & Drive.",
   "start_url": "/qmat-trips-site/app/",
   "scope": "/qmat-trips-site/app/",
   "display": "standalone",
