@@ -1,0 +1,25 @@
+/* Generated from the Android theme (ui/theme/Theme.kt) by tools/export_web_tokens.py. Do not edit. */
+:root {
+  --sky: #65A8F0;
+  --cobalt: #1F5FD6;
+  --ice: #EAF3FD;
+  --bg: #F6F8FB;
+  --slate: #0F2A44;
+  --muted: #5B6F80;
+  --brand-slate: #607888;
+  --border: #E3E9EF;
+  --green: #15803D;
+  --green-tint: #E6F6EC;
+  --amber: #B45309;
+  --amber-tint: #FDF1DC;
+  --red: #B91C1C;
+  --red-tint: #FEE2E2;
+  --avatar-1: #1F5FD6;
+  --avatar-2: #0E8A7D;
+  --avatar-3: #7C4DCC;
+  --avatar-4: #C2410C;
+  --avatar-5: #B3366B;
+  --avatar-6: #4D7C0F;
+  --avatar-7: #0F6E9E;
+  --avatar-8: #A16207;
+}

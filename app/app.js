@@ -1522,16 +1522,26 @@ const ICONS = {
   sync: 'M12 4V1L8 5l4 4V6c3.31 0 6 2.69 6 6 0 1.01-.25 1.97-.7 2.8l1.46 1.46C19.54 15.03 20 13.57 20 12c0-4.42-3.58-8-8-8zm0 14c-3.31 0-6-2.69-6-6 0-1.01.25-1.97.7-2.8L5.24 7.74C4.46 8.97 4 10.43 4 12c0 4.42 3.58 8 8 8v3l4-4-4-4v3z',
   cloudok: 'M19.35 10.04C18.67 6.59 15.64 4 12 4 9.11 4 6.6 5.64 5.35 8.04 2.34 8.36 0 10.91 0 14c0 3.31 2.69 6 6 6h13c2.76 0 5-2.24 5-5 0-2.64-2.05-4.78-4.65-4.96zM10 17l-3.5-3.5 1.41-1.41L10 14.17 15.59 8.58 17 10l-7 7z',
   plus: 'M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z',
+  cloudoff: 'M19.35 10.04C18.67 6.59 15.64 4 12 4c-1.48 0-2.85.43-4.01 1.17l1.46 1.46C10.21 6.23 11.08 6 12 6c3.04 0 5.5 2.46 5.5 5.5v.5H19c1.66 0 3 1.34 3 3 0 1.13-.64 2.11-1.56 2.62l1.45 1.45C23.16 18.16 24 16.68 24 15c0-2.64-2.05-4.78-4.65-4.96zM3 5.27l2.75 2.74C2.56 8.15 0 10.77 0 14c0 3.31 2.69 6 6 6h11.73l2 2L21 20.73 4.27 4 3 5.27zM7.73 10l8 8H6c-2.21 0-4-1.79-4-4s1.79-4 4-4h1.73z',
+  addphoto: 'M3 4V1h2v3h3v2H5v3H3V6H0V4h3zm3 6V7h3V4h7l1.83 2H21c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H5c-1.1 0-2-.9-2-2V10h3zm7 9c2.76 0 5-2.24 5-5s-2.24-5-5-5-5 2.24-5 5 2.24 5 5 5zm-3.2-5c0 1.77 1.43 3.2 3.2 3.2s3.2-1.43 3.2-3.2-1.43-3.2-3.2-3.2-3.2 1.43-3.2 3.2z',
+  edit: 'M3 17.25V21h3.75L17.81 9.94l-3.75-3.75L3 17.25zM20.71 7.04c.39-.39.39-1.02 0-1.41l-2.34-2.34c-.39-.39-1.02-.39-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83z',
   settings: 'M19.14 12.94c.04-.3.06-.61.06-.94 0-.32-.02-.64-.07-.94l2.03-1.58c.18-.14.23-.41.12-.61l-1.92-3.32c-.12-.22-.37-.29-.59-.22l-2.39.96c-.5-.38-1.03-.7-1.62-.94l-.36-2.54c-.04-.24-.24-.41-.48-.41h-3.84c-.24 0-.43.17-.47.41l-.36 2.54c-.59.24-1.13.57-1.62.94l-2.39-.96c-.22-.08-.47 0-.59.22L2.74 8.87c-.12.21-.08.47.12.61l2.03 1.58c-.05.3-.09.63-.09.94s.02.64.07.94l-2.03 1.58c-.18.14-.23.41-.12.61l1.92 3.32c.12.22.37.29.59.22l2.39-.96c.5.38 1.03.7 1.62.94l.36 2.54c.05.24.24.41.48.41h3.84c.24 0 .44-.17.47-.41l.36-2.54c.59-.24 1.13-.56 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32c.12-.22.07-.47-.12-.61l-2.01-1.58zM12 15.6c-1.98 0-3.6-1.62-3.6-3.6s1.62-3.6 3.6-3.6 3.6 1.62 3.6 3.6-1.62 3.6-3.6 3.6z',
 };
 function icon(name) {
   return `<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="${ICONS[name] || ICONS.receipt}"/></svg>`;
 }
 const AVATAR_COLORS = ['#1F5FD6', '#0E8A7D', '#7C4DCC', '#C2410C', '#B3366B', '#4D7C0F', '#0F6E9E', '#A16207'];
+let avatarPalette = null;
 function avatarColor(name) {
+  if (!avatarPalette) {
+    const cs = getComputedStyle(document.documentElement);
+    const fromTokens = AVATAR_COLORS.map((_, i) => cs.getPropertyValue(`--avatar-${i + 1}`).trim());
+    // Use the Android palette from tokens.css when every colour is there, otherwise the built-in list
+    avatarPalette = fromTokens.every(Boolean) ? fromTokens : AVATAR_COLORS;
+  }
   let h = 0;
   for (const c of String(name)) h = (h * 31 + c.charCodeAt(0)) >>> 0;
-  return AVATAR_COLORS[h % AVATAR_COLORS.length];
+  return avatarPalette[h % avatarPalette.length];
 }
 function avatar(name, size = '') {
   const n = String(name || '?').trim() || '?';
@@ -1562,9 +1572,9 @@ function categoryIconName(cat) {
 }
 
 function renderSyncPill() {
-  if (state.syncStatus === 'error') return `<button class="sync-pill sync-err" id="syncBtn">Reconnect</button>`;
+  if (state.syncStatus === 'error') return `<button class="sync-pill sync-err" id="syncBtn" aria-label="Offline. Tap to reconnect">${icon('cloudoff')}<span>Reconnect</span></button>`;
   const busy = state.syncStatus === 'syncing';
-  return `<button class="sync-pill ${busy ? 'sync-busy' : 'sync-ok'}" id="syncBtn" aria-label="${busy ? 'Syncing' : 'Synced. Tap to refresh'}">${icon(busy ? 'sync' : 'cloudok')}</button>`;
+  return `<button class="sync-pill ${busy ? 'sync-busy' : 'sync-ok'}" id="syncBtn" aria-label="${busy ? 'Syncing' : 'Synced. Tap to refresh'}">${icon(busy ? 'sync' : 'cloudok')}<span>${busy ? 'Syncing…' : 'Synced'}</span></button>`;
 }
 
 function renderInstallBanner() {
@@ -1712,10 +1722,9 @@ function bindTripHub() {
 }
 
 function renderWorkspace(ws) {
-  const cover = ws.summary.coverPhotoUrl;
   const navItems = [['expenses', 'Expenses', 'receipt'], ['agenda', 'Agenda', 'calendar'], ['photos', 'Photos', 'photo'], ['settings', 'Trip', 'tune']];
   return `
-    <div class="trip-header" ${cover ? `style="background-image:url('${esc(cover)}');"` : ''}>
+    <div class="trip-header">
       <button class="back-btn" id="backHubBtn" aria-label="Back to trips">${icon('back')}</button>
       <div class="th-text">
         <div class="th-title">${esc(ws.summary.tripName)}</div>
@@ -1808,43 +1817,39 @@ function renderExpensesTab(ws) {
 
   const settleBlock = view !== 'settle' ? '' : `
     <div class="section-label">Who pays whom</div>
-    <p class="hint" style="margin:0 0 6px;">The fewest payments that settle everyone up. This looks at the whole group, so it can differ from what you owe one person directly. Tap a name in Balances to see that.</p>
+    <div class="section-sub">The fewest payments that settle everyone up. This looks at the whole group, so it can differ from what you owe one person directly. Tap a name in Balances to see that.</div>
     <div class="list">
-      ${transfers.length === 0 ? `<p class="muted" style="color:var(--green); font-weight:600; margin:8px 0;">Everyone is settled up.</p>` : transfers.map((t, idx) => `
+      ${ws.expenses.length === 0 ? `<p class="section-sub" style="margin:8px 0;">Nothing to settle yet. Add an expense to get started.</p>` : transfers.length === 0 ? `<p class="all-settled">Everyone is all settled up!</p>` : transfers.map((t, idx) => `
         <div class="row tappable pair-row" data-first="${esc(t.toPersonId)}" data-second="${esc(t.fromPersonId)}">
           ${avatar(t.fromName)}
           <div class="row-main">
             <div class="row-title">${esc(t.fromName)}</div>
-            <div class="row-sub">pays ${esc(t.toName)}</div>
+            <div class="row-sub lg">pays ${esc(t.toName)}</div>
           </div>
           <div class="row-end">
             <div class="row-amt">${money(t.amount)}</div>
             <button class="btn-text record-pay-btn" data-idx="${idx}">Record payment</button>
           </div>
         </div>`).join('')}
-    </div>
-    ${transfers.length ? '<p class="hint">Tap a row to see every expense and payment between those two.</p>' : ''}`;
+    </div>`;
 
-  const maxAbs = Math.max(1, ...nodes.map((n) => Math.abs(n.net)));
   const balBlock = view !== 'balances' ? '' : `
     <div class="section-label">Balances</div>
+    <div class="section-sub">Tap someone to see who owes them and who they owe.</div>
     <div class="list">
       ${nodes.map((n, i) => {
         const net = n.net;
         const cls = net > 0.01 ? 'is-owed' : net < -0.01 ? 'is-owes' : '';
         const txt = net > 0.01 ? 'gets back' : net < -0.01 ? 'owes' : 'settled up';
-        const pct = Math.min(50, (Math.abs(net) / maxAbs) * 50);
         return `<div class="row tappable node-row" data-node="${i}">
           ${avatar(n.label)}
           <div class="row-main">
             <div class="row-title">${esc(n.label)}</div>
-            <div class="bal-bar"><i class="${net > 0.01 ? 'pos' : 'neg'}" style="width:${Math.abs(net) > 0.01 ? pct : 0}%"></i></div>
           </div>
           <div class="row-end"><div class="row-amt ${cls}">${money(Math.abs(net) > 0.01 ? Math.abs(net) : 0)}</div><div class="row-sub">${txt}</div></div>
         </div>`;
       }).join('')}
-    </div>
-    <p class="hint">Tap a person to see who owes them or whom they owe.</p>`;
+    </div>`;
 
   const entryRow = (e) => {
     const bens = Object.entries(e.allocationsByPersonId).filter(([, v]) => v > 0).map(([pid]) => ws.roster.find((p) => p.personId === pid)?.displayName).filter(Boolean);
@@ -1855,7 +1860,7 @@ function renderExpensesTab(ws) {
       ? `${esc(e.paidByName)} paid ${esc(bens.join(', '))}`
       : `${esc(e.paidByName)} paid &middot; split ${bens.length === ws.roster.length ? 'with everyone' : plural(bens.length, 'way', 'ways')}`;
     return `<div class="row tappable exp-row" data-entry="${esc(e.entryId)}">
-      <span class="cat-icon">${icon(isPay ? 'receipt' : categoryIconName(e.category))}</span>
+      <span class="cat-icon ${isPay ? 'pay' : ''}">${icon(isPay ? 'payment' : categoryIconName(e.category))}</span>
       <div class="row-main">
         <div class="row-title">${esc(e.title)}${waitingTag} ${adHoc ? `<span class="pill pill-amber" style="font-size:11px; padding:2px 8px;">Custom split</span>` : ''}</div>
         <div class="row-sub">${sub}</div>
@@ -1869,10 +1874,9 @@ function renderExpensesTab(ws) {
   };
 
   const logBlock = view !== 'expenses' ? '' : Object.keys(grouped).length === 0 ? `
-    <div class="empty">
-      <div class="empty-icon">${icon('receipt')}</div>
-      <h3>No expenses yet</h3>
-      <p>Add the first one and everyone's balance updates.</p>
+    <div class="empty-card">
+      <strong>No expenses logged yet</strong>
+      <span>Tap Add expense below to split a bill or record a payment.</span>
     </div>` : Object.entries(grouped).map(([date, list]) => `
       <div class="date-head">${esc(formatFullDate(date))}</div>
       <div class="list">${list.map(entryRow).join('')}</div>`).join('');
@@ -1880,10 +1884,9 @@ function renderExpensesTab(ws) {
   const payGrouped = {};
   payments.forEach((e) => { (payGrouped[e.date] ||= []).push(e); });
   const payBlock = view !== 'payments' ? '' : payments.length === 0 ? `
-    <div class="empty">
-      <div class="empty-icon">${icon('receipt')}</div>
-      <h3>No payments yet</h3>
-      <p>When someone pays someone back, record it under Settle up and it shows here.</p>
+    <div class="empty-card">
+      <strong>No payments yet</strong>
+      <span>When someone pays someone back, record it under Settle up and it will show here.</span>
     </div>` : Object.entries(payGrouped).map(([date, list]) => `
       <div class="date-head">${esc(formatFullDate(date))}</div>
       <div class="list">${list.map(entryRow).join('')}</div>`).join('');
@@ -1893,7 +1896,7 @@ function renderExpensesTab(ws) {
     <div class="seg seg4" id="expViewSeg">
       ${[['settle', 'Settle up'], ['balances', 'Balances'], ['expenses', 'Expenses'], ['payments', 'Payments']].map(([k, l]) => `<button data-view="${k}" class="${view === k ? 'active' : ''}">${l}</button>`).join('')}
     </div>
-    ${view === 'settle' || view === 'balances' ? `<label class="couple-row"><input type="checkbox" id="coupleToggle" ${state.coupleView ? 'checked' : ''} /> Combine couples</label>` : ''}
+    ${view === 'settle' || view === 'balances' ? `<label class="couple-row"><span>Combine couples</span><input type="checkbox" class="switch" role="switch" id="coupleToggle" ${state.coupleView ? 'checked' : ''} /></label>` : ''}
     ${settleBlock}
     ${balBlock}
     ${logBlock}
@@ -1974,7 +1977,7 @@ function openLedgerDetail(ws, nodes, stack) {
         const cls = l.amountOwedToFirst > 0 ? 'is-owed' : 'is-owes';
         const who = l.amountOwedToFirst > 0 ? `${second.label} owes ${first.label}` : `${first.label} owes ${second.label}`;
         return `<div class="row tappable ld-entry" data-entry="${esc(e.entryId)}">
-          <span class="cat-icon">${icon(isPay ? 'receipt' : categoryIconName(e.category))}</span>
+          <span class="cat-icon ${isPay ? 'pay' : ''}">${icon(isPay ? 'payment' : categoryIconName(e.category))}</span>
           <div class="row-main"><div class="row-title">${esc(e.title)}${isPay ? ' <span class="pill pill-ice" style="font-size:11px; padding:2px 8px;">Payment</span>' : ''}</div>
             <div class="row-sub">${esc(formatLongDate(e.date))} &middot; ${esc(who)}</div></div>
           <div class="row-end"><div class="row-amt ${cls}">${money(Math.abs(l.amountOwedToFirst))}</div></div>
@@ -2013,24 +2016,24 @@ function renderAgendaTab(ws) {
 
   return `
     <div class="seg">
-      <button id="agendaDailyBtn" class="${state.agendaMode === 'daily' ? 'active' : ''}">Day by day</button>
-      <button id="agendaOverviewBtn" class="${state.agendaMode === 'overview' ? 'active' : ''}">Overview</button>
+      <button id="agendaDailyBtn" class="${state.agendaMode === 'daily' ? 'active' : ''}">Daily View</button>
+      <button id="agendaOverviewBtn" class="${state.agendaMode === 'overview' ? 'active' : ''}">Quick Overview</button>
     </div>
     ${state.agendaMode === 'overview' ? days.map((d) => `
       <div class="card overview-day" data-date="${esc(d.date)}" style="display:flex; gap:10px; align-items:center; cursor:pointer;">
-        <div style="width:58px; height:58px; border-radius:10px; overflow:hidden; background:var(--ice); flex-shrink:0; display:flex; align-items:center; justify-content:center; font-weight:700; color:var(--cobalt);">
+        <div style="width:64px; height:64px; border-radius:10px; overflow:hidden; background:var(--ice); flex-shrink:0; display:flex; align-items:center; justify-content:center; font-weight:700; color:var(--cobalt);">
           ${d.dayBannerImageUrl ? `<img src="${esc(d.dayBannerImageUrl)}" style="width:100%; height:100%; object-fit:cover;" />` : `D${d.dayNumber}`}
         </div>
         <div>
-          <strong>Day ${d.dayNumber} &middot; ${formatShortDate(d.date)} &mdash; ${esc(d.dayTitle)}</strong>
-          <div class="muted" style="font-size:12px;">${esc((d.sharedPlan || 'Tap to view/edit').slice(0, 90))}</div>
+          <strong>Day ${d.dayNumber} &middot; ${formatShortDate(d.date)} &mdash; ${esc(d.dayTitle || 'Open Day')}</strong>
+          <div class="muted" style="font-size:12px;">${esc(d.sharedPlan || 'Tap to view or add itinerary details')}</div>
         </div>
       </div>`).join('') : day ? `
       <div class="date-strip">
-        ${days.map((d) => { const dt = new Date(d.date + 'T00:00:00'); const ok = !isNaN(dt); return `<button class="date-chip day-pill ${d.date === day.date ? 'active' : ''} ${d.date === todayIso() ? 'today' : ''}" data-date="${esc(d.date)}"><span class="dc-wd">${ok ? dt.toLocaleDateString('en-US', { weekday: 'short' }) : 'Day'}</span><span class="dc-d">${ok ? dt.getDate() : d.dayNumber}</span></button>`; }).join('')}
+        ${days.map((d) => `<button class="chip day-pill ${d.date === day.date ? 'active' : 'outline'}" data-date="${esc(d.date)}">Day ${d.dayNumber} &middot; ${esc(formatShortDate(d.date))}</button>`).join('')}
       </div>
-      <div class="card trip-card" style="margin-bottom:12px;">
-        <div class="trip-banner" style="height:175px;">
+      <div class="card trip-card agenda-hero" style="margin-bottom:12px;">
+        <div class="trip-banner" style="height:180px;">
           ${day.dayBannerImageUrl ? `<img src="${esc(day.dayBannerImageUrl)}" alt="${esc(day.dayTitle)}" />` : ''}
           <div class="trip-scrim">
             ${(!day.dayTitle || day.dayTitle === `Day ${day.dayNumber}`)
@@ -2044,10 +2047,10 @@ function renderAgendaTab(ws) {
       </div>
       <div class="card">
         <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
-          <h3 style="margin:0;">Group plan</h3>
-          <button id="editDayBtn" class="btn-outline btn-sm">Edit Day</button>
+          <h3 class="plan-title">Shared Group Plan</h3>
+          <button id="editDayBtn" class="btn-text edit-day">${icon('edit')}Edit Day</button>
         </div>
-        <div style="font-size:14px;">${day.sharedPlan ? linkifyHtml(day.sharedPlan) : `<span class="muted">No shared plan yet. Tap Edit Day to add details.</span>`}</div>
+        <div style="font-size:14px;">${day.sharedPlan ? linkifyHtml(day.sharedPlan) : `<span class="muted">No shared plan added yet. Tap 'Edit Day' to add flights, stays, or group highlights.</span>`}</div>
         ${day.linksAndNotes ? `<div style="margin-top:10px;"><strong style="font-size:12px; color:var(--muted);">Links &amp; Notes</strong><div style="font-size:14px;">${linkifyHtml(day.linksAndNotes)}</div></div>` : ''}
       </div>` : ''}`;
 }
@@ -2085,13 +2088,13 @@ function renderPhotosTab(ws) {
     if (last && last.date === p.dayDate) last.items.push(p); else groups.push({ date: p.dayDate, items: [p] });
   });
   return `
-    ${photos.length === 0 ? `<div class="empty"><div class="empty-icon">${icon('photo')}</div><h3>No photos yet</h3><p>Add the first photo for the group album. Photos only, no videos.</p></div>` : groups.map((g) => `
-      <div class="date-head">${esc(g.date ? formatFullDate(g.date) : 'Undated')}</div>
+    ${photos.length === 0 ? `<div class="empty"><div class="empty-icon">${icon('photo')}</div><h3>No photos yet</h3><p>Add photos to share them with the group.</p></div>` : groups.map((g) => `
+      <div class="date-head photo-day">${esc(g.date ? formatFullDate(g.date) : 'Undated')}</div>
       <div class="photo-grid">
         ${g.items.map((p) => `<div class="photo-tile" data-pid="${esc(p.photoId)}"><img src="${esc(p.imageUrl)}" alt="Trip photo" loading="lazy" /></div>`).join('')}
       </div>`).join('')}
     <input type="file" id="photoFileInput" accept="image/jpeg,image/png,image/webp,image/heic,image/heif" class="hidden" />
-    <button class="fab" id="addPhotoBtn">${icon('plus')}Add photo</button>`;
+    <button class="fab fab-icon" id="addPhotoBtn" aria-label="Add photo">${icon('addphoto')}</button>`;
 }
 
 function bindPhotosTab(ws) {
@@ -2128,8 +2131,8 @@ function renderSettingsTab(ws) {
     </div>
 
     <div class="card">
-      <h3>Currency &amp; FX Rates</h3>
-      <p class="muted">Base currency: <strong>${esc(ws.baseCurrency)}</strong>. Saving a rate updates every expense in that currency.</p>
+      <h3>Currency &amp; FX Rate Manager</h3>
+      <p class="muted">Base currency: ${esc(ws.baseCurrency)}. Saving a rate updates every expense in that currency.</p>
       <div class="chips-wrap" style="margin-bottom:10px;">
         ${ws.activeCurrencies.map((c) => {
           const r = latestFxRate(ws.fxRateHistory, c, ws.baseCurrency);
@@ -2137,9 +2140,9 @@ function renderSettingsTab(ws) {
         }).join('')}
       </div>
       <div class="row-3">
-        <div class="field"><label>Code</label><input id="fxCodeIn" maxlength="3" placeholder="EUR" /></div>
+        <div class="field"><label>Code (EUR)</label><input id="fxCodeIn" maxlength="3" placeholder="EUR" /></div>
         <div class="field"><label>1 = ? ${esc(ws.baseCurrency)}</label><input id="fxRateIn" type="number" step="0.0001" placeholder="1.09" /></div>
-        <div class="field"><label>&nbsp;</label><button class="btn-primary" id="saveFxBtn">Save</button></div>
+        <div class="field btn-field"><button class="btn-primary" id="saveFxBtn">Save</button></div>
       </div>
     </div>
 
@@ -2152,14 +2155,15 @@ function renderSettingsTab(ws) {
         }).join('')}
       </div>
       <div class="row-3">
-        <div class="field" style="grid-column:span 2;"><label>Custom Person Name</label><input id="newPersonNameIn" placeholder="Name" /></div>
-        <div class="field"><label>&nbsp;</label><button class="btn-primary" id="addCustomPersonBtn">Add</button></div>
+        <div class="field" style="grid-column:span 2;"><label>+ Create New Person</label><input id="newPersonNameIn" /></div>
+        <div class="field btn-field"><button class="btn-primary" id="addCustomPersonBtn">Add</button></div>
       </div>
     </div>
 
     <div class="card">
       <h3>Share &amp; Sheet Info</h3>
-      <div class="muted" style="word-break:break-all; margin-bottom:8px;">${esc(state.spreadsheetUrl)}</div>
+      <div class="muted" style="font-size:11px;">Connected Google Sheet:</div>
+      <div style="word-break:break-all; margin-bottom:10px; font-size:12px; color:var(--cobalt);">${esc(state.spreadsheetUrl)}</div>
       <button class="btn-outline" id="copyInviteBtn">Copy Friend Invite &amp; Sheet Link</button>
     </div>`;
 }
@@ -2319,7 +2323,8 @@ async function saveAgendaDay(ws, day) {
 // --- Modals ---
 function showModal(html, bindFn) {
   const root = document.getElementById('modal-root');
-  root.innerHTML = `<div class="modal-backdrop" id="modalBackdrop"><div class="modal-sheet">${html}</div></div>`;
+  const dlg = html.includes('data-dialog') ? ' dialog' : '';
+  root.innerHTML = `<div class="modal-backdrop${dlg}" id="modalBackdrop"><div class="modal-sheet">${html}</div></div>`;
   document.getElementById('modalBackdrop').addEventListener('click', (e) => {
     if (e.target.id === 'modalBackdrop') closeModal();
   });
@@ -2507,7 +2512,7 @@ function openExpenseModal(ws, existing, prefill) {
   const initFx = existing?.fxRateToBase || latestFxRate(ws.fxRateHistory, initCurrency, ws.baseCurrency);
 
   showModal(`
-    <div style="display:flex; justify-content:space-between; align-items:center;">
+    <div data-dialog style="display:flex; justify-content:space-between; align-items:center;">
       <h3 style="margin:0;">${existing ? 'Edit entry' : 'Add expense'}</h3>
       ${existing ? `<button class="btn-outline btn-sm" id="delExpBtn" style="color:var(--red);">Delete</button>` : ''}
     </div>
@@ -2515,16 +2520,16 @@ function openExpenseModal(ws, existing, prefill) {
       <button id="mTypeExp" class="${type === 'EXPENSE' ? 'active' : ''}">Expense</button>
       <button id="mTypePay" class="${type === 'PAYMENT' ? 'active' : ''}">Payment</button>
     </div>
-    <div class="amount-wrap">
-      <input id="expAmt" type="number" inputmode="decimal" step="0.01" placeholder="0.00" value="${existing ? existing.originalAmount : prefill ? prefill.amount : ''}" aria-label="Amount" />
-      <select id="expCurr" aria-label="Currency">${ws.activeCurrencies.map((c) => `<option value="${c}" ${c === initCurrency ? 'selected' : ''}>${c}</option>`).join('')}</select>
+    <div class="row-2 amt-row">
+      <div class="field"><label>Amount</label><input id="expAmt" type="number" inputmode="decimal" step="0.01" value="${existing ? existing.originalAmount : prefill ? prefill.amount : ''}" /></div>
+      <div class="field"><label>Currency</label><select id="expCurr">${ws.activeCurrencies.map((c) => `<option value="${c}" ${c === initCurrency ? 'selected' : ''}>${c}</option>`).join('')}</select></div>
     </div>
     <div class="field" id="fxRow" style="${initCurrency === ws.baseCurrency ? 'display:none;' : ''}">
-      <label>FX Rate (1 <span id="fxCurrLbl">${initCurrency}</span> = ? ${esc(ws.baseCurrency)})</label>
+      <label>1 <span id="fxCurrLbl">${initCurrency}</span> = ? ${esc(ws.baseCurrency)}</label>
       <input id="expFx" type="number" step="0.0001" value="${initFx}" />
     </div>
-    <div class="row-2">
-      <div class="field"><label>Title</label><input id="expTitle" value="${esc(existing?.title || (prefill ? `Settle up: ${prefill.fromName} → ${prefill.toName}` : ''))}" placeholder="Dinner, Hotel..." /></div>
+    <div>
+      <div class="field"><label>Title / Description</label><input id="expTitle" value="${esc(existing?.title || (prefill ? `Settle up: ${prefill.fromName} → ${prefill.toName}` : ''))}" placeholder="e.g., Ponta do Sol Dinner" /></div>
       <div class="field"><label>Date</label><input id="expDate" type="date" value="${existing?.date || new Date().toISOString().slice(0, 10)}" /></div>
     </div>
     <div class="field" id="catRow" style="${type === 'PAYMENT' ? 'display:none;' : ''}">
@@ -2534,7 +2539,7 @@ function openExpenseModal(ws, existing, prefill) {
     <div class="field"><label>Who paid</label>
       <div class="chips-wrap" id="paidByChips">${ws.roster.map((p) => `<button type="button" class="chip ${p.personId === paidBy.personId ? 'active' : 'outline'}" data-pid="${p.personId}">${esc(p.displayName)}</button>`).join('')}</div>
     </div>
-    <div class="field"><label id="benLbl">${type === 'PAYMENT' ? 'Paid to' : 'Split between'}</label>
+    <div class="field"><label id="benLbl">${type === 'PAYMENT' ? 'Paid to' : 'Split With'}</label>
       <div class="chips-wrap" id="benChips">${ws.roster.map((p) => `<button type="button" class="chip ${benSet.has(p.personId) ? 'active' : 'outline'}" data-pid="${p.personId}">${esc(p.displayName)}</button>`).join('')}</div>
     </div>
     <div class="field" id="splitModeRow" style="${type === 'PAYMENT' ? 'display:none;' : ''}">
@@ -2547,9 +2552,9 @@ function openExpenseModal(ws, existing, prefill) {
       </select>
     </div>
     <div id="customSplitInputs"></div>
-    <div class="field"><label>Notes</label><input id="expNotes" value="${esc(existing?.notes || '')}" placeholder="Optional" /></div>
-    <div class="row-2">
-      <button class="btn-outline" id="expCancelBtn">Cancel</button>
+    <div class="field"><label>Notes (optional)</label><input id="expNotes" value="${esc(existing?.notes || '')}" /></div>
+    <div class="dialog-actions">
+      <button class="btn-text" id="expCancelBtn">Cancel</button>
       <button class="btn-primary" id="expSaveBtn">Save</button>
     </div>`, () => {
     const renderCustom = () => {
@@ -2570,7 +2575,7 @@ function openExpenseModal(ws, existing, prefill) {
       document.getElementById('mTypePay').classList.remove('active');
       document.getElementById('catRow').style.display = '';
       document.getElementById('splitModeRow').style.display = '';
-      document.getElementById('benLbl').textContent = 'Split between';
+      document.getElementById('benLbl').textContent = 'Split With';
       renderCustom();
     });
     document.getElementById('mTypePay').addEventListener('click', () => {

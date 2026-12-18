@@ -1,4 +1,4 @@
-/* QMAT Trips v1.0.8 design system
+/* QMAT Trips design system (v1.0.11: screens follow the Android app, light only)
    Brand: sky #65A8F0 (fills and graphics only), action blue #1F5FD6 (buttons, links, text),
    brand slate #607888, navy ink #0F2A44. Green and amber mean money direction only. */
 
@@ -30,27 +30,11 @@
   --r-lg: 28px;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --cobalt: #7DB6F5;
-    --ice: #16293D;
-    --bg: #0B1B2B;
-    --surface: #12263A;
-    --slate: #EAF1F8;
-    --muted: #9DB1C3;
-    --brand-slate: #8CA3B5;
-    --border: #213A52;
-    --green: #5FD18A;
-    --green-tint: #123524;
-    --amber: #F0B25A;
-    --amber-tint: #3A2A12;
-    --red: #F08A8A;
-  }
-}
+
 
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
 
-html { color-scheme: light dark; }
+html { color-scheme: light; }
 
 body {
   margin: 0;
@@ -217,7 +201,7 @@ h1, h2, h3 { font-family: var(--font-display); letter-spacing: -0.01em; }
   font-size: 15px;
   cursor: pointer;
 }
-@media (prefers-color-scheme: dark) { .btn-primary { color: #0B1B2B; } }
+
 .btn-primary:disabled { opacity: 0.45; cursor: not-allowed; }
 
 .btn-outline {
@@ -351,7 +335,7 @@ h1, h2, h3 { font-family: var(--font-display); letter-spacing: -0.01em; }
   cursor: pointer;
 }
 .chip.active { background: var(--cobalt); color: #FFFFFF; }
-@media (prefers-color-scheme: dark) { .chip.active { color: #0B1B2B; } }
+
 .chip.outline { background: transparent; border-color: var(--border); color: var(--slate); }
 
 .pill {
@@ -477,7 +461,7 @@ a { color: var(--cobalt); }
 .date-chip .dc-d { font-family: var(--font-display); font-size: 20px; font-weight: 600; line-height: 1.1; }
 .date-chip.active { background: var(--cobalt); border-color: var(--cobalt); color: #FFFFFF; }
 .date-chip.active .dc-wd { color: rgba(255,255,255,0.85); }
-@media (prefers-color-scheme: dark) { .date-chip.active { color: #0B1B2B; } .date-chip.active .dc-wd { color: rgba(11,27,43,0.75); } }
+
 .date-chip.today:not(.active) { border-color: var(--sky); }
 
 /* ---------- Bottom nav and FAB ---------- */
@@ -531,7 +515,7 @@ a { color: var(--cobalt); }
   cursor: pointer;
 }
 .fab svg { width: 20px; height: 20px; }
-@media (prefers-color-scheme: dark) { .fab { color: #0B1B2B; } }
+
 .fab-hub { bottom: calc(24px + env(safe-area-inset-bottom)); }
 
 /* ---------- Photos ---------- */
@@ -680,3 +664,134 @@ input[type=checkbox] { accent-color: var(--cobalt); width: 18px; height: 18px; }
 .cv-label { font-size: 12px; font-weight: 600; color: var(--muted, #5B6678); margin-bottom: 4px; }
 .cv-title { font-weight: 600; }
 .cv-line { font-size: 13px; color: var(--muted, #5B6678); margin-top: 1px; }
+
+
+/* =====================================================================================================
+   Android look. The iPhone and web screens follow the Android app (Jetpack Compose, Material 3):
+   solid brand-blue header, outlined segmented buttons, switch, 20 px page margins, Montserrat for names
+   and amounts, Roboto for body text. Colours come from the same brand tokens as the Android theme.
+   ===================================================================================================== */
+@font-face { font-family: 'Roboto'; font-style: normal; font-weight: 100 900; font-display: swap; src: url('./fonts/roboto-var.woff2') format('woff2'); }
+:root { --font-body: 'Roboto', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; }
+body { font-size: 14px; line-height: 20px; }
+.container { padding: 8px 20px 112px; }
+.card { border: 0; border-radius: 16px; margin-bottom: 14px; }
+.card h2, .card h3 { font-size: 16px; line-height: 22px; font-weight: 700; margin: 0 0 10px; }
+.card .muted { font-size: 12px; line-height: 16px; margin: 0 0 10px; }
+.btn-primary, .btn-outline { border-radius: 999px; font-weight: 500; }
+.btn-text { font-weight: 500; }
+
+/* Header: solid brand blue, white title, status pill */
+.trip-header { background: var(--cobalt); padding: env(safe-area-inset-top) 4px 0 4px; min-height: calc(64px + env(safe-area-inset-top)); gap: 4px; }
+.trip-header::before { display: none; }
+.trip-header .back-btn { background: transparent; width: 48px; height: 48px; }
+.trip-header .th-title { font-size: 16px; line-height: 22px; font-weight: 600; }
+.trip-header .th-sub { font-size: 11px; line-height: 16px; opacity: 0.85; }
+.sync-pill { height: auto; min-width: 0; padding: 6px 10px; gap: 5px; border-radius: 50px; font-family: var(--font-body); font-size: 12px; line-height: 16px; font-weight: 600; }
+.sync-pill svg { width: 14px; height: 14px; }
+.sync-ok, .trip-header .sync-ok { background: var(--green-tint); color: var(--green); }
+.sync-busy, .trip-header .sync-busy { background: var(--ice); color: var(--cobalt); }
+.sync-err { background: var(--amber-tint); color: var(--amber); padding: 6px 10px; }
+
+/* Section headers and the hero */
+.section-label, .hero-eyebrow { font-family: var(--font-display); font-size: 12px; line-height: 16px; font-weight: 600; letter-spacing: 0.8px; color: var(--brand-slate); }
+.section-label { margin: 20px 0 4px; }
+.section-label:first-child { margin-top: 0; }
+.section-sub { font-size: 12px; line-height: 16px; color: var(--muted); margin: 0 0 4px; }
+.all-settled { margin: 12px 0 0; font-size: 14px; font-weight: 600; color: var(--green); }
+.hero { padding: 8px 0; }
+.hero-line { margin-top: 0; font-size: 16px; line-height: 24px; font-weight: 400; }
+.hero-num { font-size: 38px; line-height: 44px; letter-spacing: -0.5px; }
+.hero-sub { margin-top: 12px; padding-top: 12px; gap: 8px; font-size: 12px; line-height: 16px; }
+.hero-sub em { font-size: 12px; line-height: 16px; }
+.hero-sub strong { font-family: var(--font-display); font-size: 15px; line-height: 20px; font-weight: 600; }
+.hero-sub small { font-size: 11px; line-height: 16px; opacity: 1; }
+
+/* Outlined segmented buttons */
+.seg, .seg.seg4 { display: flex; padding: 0; margin: 4px 0 8px; background: transparent; border: 1px solid var(--border); border-radius: 20px; overflow: hidden; }
+.seg button { flex: 1 1 0; min-width: 0; height: 40px; min-height: 40px; padding: 0 4px; border: 0; border-left: 1px solid var(--border); border-radius: 0; background: var(--surface); color: var(--slate); font: 600 12px/16px var(--font-body); box-shadow: none; overflow: hidden; text-overflow: ellipsis; }
+.seg button:first-child { border-left: 0; }
+.seg button.active { background: var(--ice); color: var(--cobalt); box-shadow: none; }
+
+/* Combine couples switch */
+.couple-row { display: flex; justify-content: flex-end; align-items: center; gap: 8px; margin: 0; font-size: 12px; line-height: 16px; font-weight: 600; color: var(--muted); }
+input.switch { -webkit-appearance: none; appearance: none; flex: none; margin: 0; width: 52px; height: 32px; border-radius: 16px; background: var(--border); border: 2px solid var(--border); position: relative; cursor: pointer; transition: background 0.15s, border-color 0.15s; }
+input.switch::before { content: ''; position: absolute; top: 50%; left: 6px; width: 16px; height: 16px; border-radius: 50%; background: #FFFFFF; transform: translateY(-50%); transition: left 0.15s, width 0.15s, height 0.15s; }
+input.switch:checked { background: var(--cobalt); border-color: var(--cobalt); }
+input.switch:checked::before { left: 24px; width: 24px; height: 24px; }
+input.switch:focus-visible { outline: 2px solid var(--sky); outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) { input.switch, input.switch::before { transition: none; } }
+
+/* Rows: names and amounts in Montserrat */
+.row { padding: 12px 0; gap: 12px; }
+.row-title { font-family: var(--font-display); font-weight: 600; font-size: 15px; line-height: 20px; }
+.row-sub { font-size: 12px; line-height: 16px; }
+.row-sub.lg { font-size: 14px; line-height: 20px; }
+.row-amt { font-family: var(--font-display); font-weight: 600; font-size: 16px; line-height: 22px; }
+.node-row .row-amt { font-size: 15px; line-height: 20px; }
+.record-pay-btn { font-size: 12px; line-height: 16px; font-weight: 600; padding: 4px 0 2px 8px; }
+.cat-icon.pay { background: var(--green-tint); color: var(--green); }
+.date-head { font-size: 14px; line-height: 20px; font-weight: 700; color: var(--muted); margin: 20px 0 2px; }
+.empty-card { display: flex; flex-direction: column; align-items: center; gap: 4px; margin-top: 8px; padding: 24px; text-align: center; background: var(--surface); border-radius: 16px; }
+.empty-card strong { font-size: 14px; font-weight: 700; }
+.empty-card span { font-size: 12px; line-height: 16px; color: var(--muted); }
+.empty .empty-icon { width: 48px; height: 48px; margin-bottom: 8px; background: none; }
+.empty .empty-icon svg { width: 48px; height: 48px; }
+.empty h3 { font-family: var(--font-body); font-size: 14px; font-weight: 700; margin: 0 0 4px; }
+.empty p { font-size: 12px; margin: 0; }
+
+/* Filter chips */
+.chip { height: 32px; min-height: 32px; padding: 0 12px; border-radius: 8px; border: 1px solid transparent; background: var(--ice); color: var(--cobalt); font: 500 14px/20px var(--font-body); }
+.chip.active { background: var(--ice); color: var(--cobalt); }
+.chip.outline { background: transparent; border-color: var(--border); color: var(--slate); }
+.date-strip { margin: 0 -20px; padding: 0 16px 12px; gap: 8px; }
+
+/* Agenda */
+.agenda-hero { border-radius: 18px; box-shadow: 0 1px 3px rgba(15, 42, 68, 0.18); }
+.agenda-hero .trip-banner { background: linear-gradient(135deg, #1D4ED8, #60A5FA); }
+.agenda-hero .trip-scrim { padding: 14px; background: linear-gradient(to bottom, rgba(0, 0, 0, 0.1), rgba(0, 0, 0, 0.68)); }
+.agenda-hero .trip-title { font-size: 20px; line-height: 26px; font-weight: 700; }
+.plan-title { margin: 0; color: var(--cobalt); font-size: 16px; line-height: 22px; font-weight: 700; }
+.edit-day { display: inline-flex; align-items: center; gap: 4px; padding: 8px 12px; font-size: 14px; }
+.edit-day svg { width: 16px; height: 16px; }
+
+/* Photos */
+.photo-grid { margin: 0 -18px; }
+.photo-day { margin: 16px -20px 6px; padding: 0 12px; font-family: var(--font-display); font-size: 15px; line-height: 20px; font-weight: 600; color: var(--slate); }
+.fab.fab-icon:not(.fab-hub) { width: 56px; height: 56px; min-height: 0; padding: 0; justify-content: center; border-radius: 16px; right: 16px; bottom: calc(96px + env(safe-area-inset-bottom)); }
+.fab.fab-icon svg { width: 24px; height: 24px; }
+
+/* Bottom bar and button */
+.bottom-nav { height: calc(80px + env(safe-area-inset-bottom)); padding: 12px 0 calc(16px + env(safe-area-inset-bottom)); border-top: 0; box-shadow: 0 -1px 3px rgba(15, 42, 68, 0.08); }
+.nav-item { gap: 4px; padding: 0; font: 600 12px/16px var(--font-body); }
+.nav-item .nav-ico { width: 64px; height: 32px; border-radius: 16px; }
+.nav-item svg { width: 24px; height: 24px; }
+.fab:not(.fab-hub):not(.fab-icon) { right: 20px; bottom: calc(100px + env(safe-area-inset-bottom)); min-height: 56px; padding: 0 16px; gap: 6px; font: 600 14px/20px var(--font-body); box-shadow: 0 3px 6px rgba(15, 42, 68, 0.28); }
+
+/* Outlined text fields with the label on the border */
+.field { position: relative; margin: 8px 0 14px; }
+.field > label { display: block; margin: 0 0 4px; font: 700 12px/16px var(--font-body); color: var(--slate); }
+.field:has(> input, > select, > textarea) > label { position: absolute; top: -8px; left: 12px; z-index: 1; margin: 0; padding: 0 4px; background: var(--surface); font-weight: 400; color: var(--muted); pointer-events: none; }
+.field:focus-within:has(> input, > select, > textarea) > label { color: var(--cobalt); }
+.field input, .field select, .field textarea { min-height: 56px; padding: 8px 16px; border-radius: 4px; font-size: 16px; }
+.field input:focus, .field select:focus, .field textarea:focus { outline: none; border-color: var(--cobalt); box-shadow: inset 0 0 0 1px var(--cobalt); }
+.row-3 { align-items: start; }
+.btn-field { display: flex; align-items: center; min-height: 56px; }
+.btn-field .btn-primary { width: auto; min-height: 40px; padding: 0 20px; }
+
+/* Add / edit expense: a centred dialog, like the Android app */
+.modal-backdrop.dialog { align-items: center; padding: 24px 16px; }
+.modal-backdrop.dialog .modal-sheet { max-height: 88vh; padding: 24px; border-radius: 28px; }
+.modal-backdrop.dialog .modal-sheet::before { display: none; }
+.modal-backdrop.dialog h3 { font-size: 22px; line-height: 28px; font-weight: 600; }
+.dialog-actions { display: flex; justify-content: flex-end; align-items: center; gap: 8px; margin-top: 8px; }
+.dialog-actions .btn-primary { width: auto; min-height: 40px; padding: 0 24px; }
+.dialog-actions .btn-text { padding: 10px 12px; }
+
+/* Material 3 default letter spacing for the text styles the Android theme does not override */
+.hero-eyebrow { padding-bottom: 4px; }
+.hero-line { letter-spacing: 0.5px; }
+.hero-sub em, .section-sub, .row-sub, .empty-card span, .empty p, .card .muted { letter-spacing: 0.4px; }
+.row-sub.lg { letter-spacing: 0; }
+.hero-sub small, .trip-header .th-sub { letter-spacing: 0.5px; }
+.avatar { box-shadow: none; }
