@@ -1,7 +1,7 @@
 {
-  "versionCode": 11,
-  "versionName": "1.0.11",
-  "pwaVersion": "1.0.11",
+  "versionCode": 12,
+  "versionName": "1.0.12",
+  "pwaVersion": "1.0.12",
   "apkUrl": "https://donaldmfriend.github.io/qmat-trips-site/QMAT-Trips.apk",
   "releaseNotes": "Friendlier offline messages (no more technical errors), the Shares split option is gone (Percentages covers it), and Settle up now explains why it can differ from what you owe one person directly."
 }
