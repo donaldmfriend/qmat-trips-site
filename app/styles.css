@@ -662,3 +662,21 @@ input[type=checkbox] { accent-color: var(--cobalt); width: 18px; height: 18px; }
 .pv-slide { flex: 0 0 100%; scroll-snap-align: center; display: flex; align-items: center; justify-content: center; }
 .pv-slide img { max-width: 100%; max-height: 100%; object-fit: contain; }
 .pv-meta { color: rgba(255,255,255,0.8); font-size: 13px; text-align: center; padding: 10px 12px calc(14px + env(safe-area-inset-bottom)); }
+
+/* v1.0.10: changes waiting to sync, and the "which version do you keep" card */
+.queue-banner {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  background: var(--amber-tint); color: var(--amber);
+  padding: 8px 14px; font-size: 13px; line-height: 1.35;
+}
+.queue-btn {
+  flex: none; border: 0; background: transparent; color: var(--amber);
+  font: inherit; font-weight: 700; padding: 6px 4px; cursor: pointer;
+}
+.conflict-card {
+  background: var(--ice, #EEF3FB); border: 1px solid var(--border, #DCE3EF);
+  border-radius: 12px; padding: 10px 12px; margin-bottom: 8px;
+}
+.cv-label { font-size: 12px; font-weight: 600; color: var(--muted, #5B6678); margin-bottom: 4px; }
+.cv-title { font-weight: 600; }
+.cv-line { font-size: 13px; color: var(--muted, #5B6678); margin-top: 1px; }

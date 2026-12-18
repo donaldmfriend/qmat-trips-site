@@ -1,4 +1,4 @@
-const CACHE_NAME = 'qmat-trips-pwa-v1.0.9';
+const CACHE_NAME = 'qmat-trips-pwa-v1.0.10';
 const ASSETS = [
   './',
   './index.html',

@@ -1,6 +1,6 @@
 // QMAT Trips — iPhone / Web PWA sharing the exact QMAT Trips Google Sheets & Drive schema
 
-const APP_VERSION = '1.0.9';
+const APP_VERSION = '1.0.10';
 const WEB_CLIENT_ID = '501018021150-m3g9dmh9nr98buj9muq4ao7aru89jto9.apps.googleusercontent.com';
 const SCOPES = [
   'https://www.googleapis.com/auth/spreadsheets',
@@ -49,7 +49,9 @@ const state = {
   expView: 'settle',
   syncStatus: 'idle', // idle | syncing | synced | error
   syncError: '',
-  dismissedInstallBanner: false
+  dismissedInstallBanner: false,
+  pendingOps: [],
+  lastSyncedAt: 0
 };
 
 let tokenClient = null;
@@ -68,6 +70,9 @@ function loadStored() {
     if (saved.dismissedInstallBanner) state.dismissedInstallBanner = true;
     if (Array.isArray(saved.trips)) state.trips = saved.trips;
     if (saved.workspaces && typeof saved.workspaces === 'object') state.workspaces = saved.workspaces;
+    if (saved.lastSyncedAt) state.lastSyncedAt = saved.lastSyncedAt;
+    // Changes waiting to sync only belong to the sheet they were made for.
+    if (Array.isArray(saved.pendingOps) && saved.queueSheetId && saved.queueSheetId === saved.spreadsheetId) state.pendingOps = saved.pendingOps;
   } catch (_) {}
 }
 
@@ -80,7 +85,10 @@ function saveStored() {
       selectedIdentity: state.selectedIdentity,
       dismissedInstallBanner: state.dismissedInstallBanner,
       trips: state.trips,
-      workspaces: state.workspaces
+      workspaces: state.workspaces,
+      lastSyncedAt: state.lastSyncedAt,
+      pendingOps: state.pendingOps,
+      queueSheetId: state.spreadsheetId
     }));
   } catch (_) {}
 }
@@ -211,7 +219,6 @@ async function apiFetch(url, options = {}) {
     }
   });
   if (res.status === 401) {
-    state.session.accessToken = '';
     state.session.expiresAt = 0;
     saveStored();
     token = await getValidToken(true);
@@ -986,6 +993,275 @@ async function connectMasterOrExisting(createNew, urlOrId = '') {
   }
 }
 
+
+// ---------- Offline queue (v1.0.10) ----------
+// Changes are kept on the phone first, shown straight away, and sent to the sheet whenever there is signal.
+// Each change remembers the sheet version it started from, so an edit that clashes with someone else's is
+// caught at sync time and the person picks which version stays.
+const pqMoney = (v) => (Math.round((Number(v) || 0) * 100) / 100).toFixed(2);
+function entryFingerprint(e) {
+  const allocs = Object.entries(e.allocationsByPersonId || {})
+    .filter(([, v]) => v > 0).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+    .map(([k, v]) => `${k}=${pqMoney(v)}`).join(',');
+  return [
+    e.date, e.type, String(e.title || '').trim(), e.category, e.paidByPersonId, pqMoney(e.originalAmount),
+    String(e.currency || '').trim().toUpperCase(), Number(e.fxRateToBase).toFixed(6), pqMoney(e.baseAmount),
+    e.splitMode, String(e.notes || '').trim(), allocs
+  ].join('|');
+}
+function pqOverlay(expenses, ops) {
+  let result = expenses;
+  for (const op of ops) {
+    if (op.kind === 'DELETE') result = result.filter((e) => e.entryId !== op.entryId);
+    else if (result.some((e) => e.entryId === op.entryId)) result = result.map((e) => (e.entryId === op.entryId ? op.entry : e));
+    else result = [...result, op.entry];
+  }
+  return result;
+}
+function viewWs(tripId) {
+  const ws = state.workspaces[tripId];
+  if (!ws) return ws;
+  const mine = state.pendingOps.filter((o) => o.tripId === tripId);
+  return mine.length ? { ...ws, expenses: pqOverlay(ws.expenses, mine) } : ws;
+}
+function pqEnqueueSave(ops, tripId, entry, serverEntry, now, opId) {
+  const existing = ops.find((o) => o.tripId === tripId && o.entryId === entry.entryId);
+  if (existing) return ops.map((o) => (o.opId === existing.opId ? { ...existing, kind: 'SAVE', entry, conflict: null } : o));
+  return [...ops, { opId, tripId, kind: 'SAVE', entryId: entry.entryId, entry, baseFingerprint: serverEntry ? entryFingerprint(serverEntry) : null, createdAt: now, conflict: null }];
+}
+function pqEnqueueDelete(ops, tripId, entry, serverEntry, now, opId) {
+  const existing = ops.find((o) => o.tripId === tripId && o.entryId === entry.entryId);
+  if (existing) {
+    if (existing.baseFingerprint == null) return ops.filter((o) => o.opId !== existing.opId);
+    return ops.map((o) => (o.opId === existing.opId ? { ...existing, kind: 'DELETE', entry, conflict: null } : o));
+  }
+  if (!serverEntry) return ops;
+  return [...ops, { opId, tripId, kind: 'DELETE', entryId: entry.entryId, entry, baseFingerprint: entryFingerprint(serverEntry), createdAt: now, conflict: null }];
+}
+// What to do with a waiting change, given the entry the sheet holds right now (null if absent).
+function pqDecide(op, server) {
+  if (op.kind === 'SAVE') {
+    if (op.baseFingerprint == null) return { type: server ? 'already' : 'apply' };
+    if (!server) return { type: 'clash', kind: 'DELETED_ELSEWHERE', theirs: null };
+    const fp = entryFingerprint(server);
+    if (fp === entryFingerprint(op.entry)) return { type: 'already' };
+    if (fp === op.baseFingerprint) return { type: 'apply' };
+    return { type: 'clash', kind: 'EDITED_ELSEWHERE', theirs: server };
+  }
+  if (!server) return { type: 'already' };
+  if (entryFingerprint(server) === op.baseFingerprint) return { type: 'apply' };
+  return { type: 'clash', kind: 'EDITED_ELSEWHERE', theirs: server };
+}
+function pqKeepMine(ops, opId) {
+  return ops.map((o) => (o.opId === opId ? { ...o, baseFingerprint: o.conflict?.theirs ? entryFingerprint(o.conflict.theirs) : null, conflict: null } : o));
+}
+function pqRepriceWaiting(ops, tripId, code, baseCurrency, rate) {
+  return ops.map((o) => (o.tripId === tripId && o.kind === 'SAVE' ? { ...o, entry: repriceEntries([o.entry], code, baseCurrency, rate)[0] } : o));
+}
+function pqRebase(ops, tripId, serverEntries) {
+  const byId = new Map(serverEntries.map((e) => [e.entryId, e]));
+  return ops.map((o) => (o.tripId === tripId && o.baseFingerprint != null && byId.has(o.entryId) ? { ...o, baseFingerprint: entryFingerprint(byId.get(o.entryId)) } : o));
+}
+const waitingOps = () => state.pendingOps.filter((o) => !o.conflict);
+const clashOps = () => state.pendingOps.filter((o) => o.conflict);
+function agoLabel(ms) {
+  if (!ms) return '';
+  const mins = Math.max(0, Math.floor((Date.now() - ms) / 60000));
+  if (mins < 1) return 'just now';
+  if (mins < 60) return `${mins} min ago`;
+  if (mins < 1440) return `${Math.floor(mins / 60)} h ago`;
+  return `${Math.floor(mins / 1440)} d ago`;
+}
+
+// Writes one entry to the sheet by its EntryID, then checks it landed on the row its formulas point at.
+async function writeExpenseEntry(ws, entry) {
+  const tab = ws.summary.expensesTabName;
+  const rowsA = await getValues(state.spreadsheetId, `'${tab}'!A1:A1000`);
+  let matchRow = null;
+  for (let i = EXP_FIRST_DATA_ROW - 1; i < rowsA.length; i++) {
+    if ((rowsA[i][0] || '').trim() === entry.entryId) { matchRow = i + 1; break; }
+  }
+  if (matchRow) {
+    await updateValues(state.spreadsheetId, `'${tab}'!A${matchRow}`, [buildExpenseSheetRow(entry, ws.roster, matchRow)]);
+    return;
+  }
+  const nextRow = Math.max(rowsA.length + 1, EXP_FIRST_DATA_ROW);
+  await appendValues(state.spreadsheetId, `'${tab}'!A${EXP_HEADER_ROW}`, [buildExpenseSheetRow(entry, ws.roster, nextRow)]);
+  const verify = await getValues(state.spreadsheetId, `'${tab}'!A${EXP_FIRST_DATA_ROW}:A1000`);
+  const fIdx = verify.findIndex((r) => (r[0] || '').trim() === entry.entryId);
+  if (fIdx < 0) throw new Error('Read-after-write verification failed.');
+  if (EXP_FIRST_DATA_ROW + fIdx !== nextRow) {
+    await updateValues(state.spreadsheetId, `'${tab}'!A${EXP_FIRST_DATA_ROW + fIdx}`, [buildExpenseSheetRow(entry, ws.roster, EXP_FIRST_DATA_ROW + fIdx)]);
+  }
+}
+
+// `ws` must be the sheet's own data (freshly loaded), because the remaining rows are rewritten from it.
+async function deleteExpenseRow(ws, entryId) {
+  const tab = ws.summary.expensesTabName;
+  const map = await getSheetMap(state.spreadsheetId);
+  const ids = await getValues(state.spreadsheetId, `'${tab}'!A1:A1000`);
+  const idx = ids.findIndex((r) => (r[0] || '').trim() === entryId);
+  if (idx < EXP_FIRST_DATA_ROW - 1) return;
+  await deleteRow(state.spreadsheetId, map[tab], idx + 1);
+  const rem = ws.expenses.filter((x) => x.entryId !== entryId);
+  if (rem.length) {
+    await updateValues(state.spreadsheetId, `'${tab}'!A${EXP_FIRST_DATA_ROW}`, rem.map((e, i) => buildExpenseSheetRow(e, ws.roster, EXP_FIRST_DATA_ROW + i)));
+  }
+}
+
+async function sendOp(op) {
+  const summary = state.trips.find((t) => t.tripId === op.tripId);
+  if (!summary) return { gone: true };
+  // Always compare against the sheet as it is right now, never against the phone's older copy.
+  const fresh = await loadWorkspace(summary);
+  const server = fresh.expenses.find((e) => e.entryId === op.entryId) || null;
+  const d = pqDecide(op, server);
+  if (d.type === 'apply') {
+    if (op.kind === 'SAVE') await writeExpenseEntry(fresh, op.entry);
+    else await deleteExpenseRow(fresh, op.entryId);
+    return { done: await loadWorkspace(summary) };
+  }
+  if (d.type === 'already') return { done: fresh };
+  return { clash: { kind: d.kind, theirs: d.theirs } };
+}
+
+let queueRunning = false;
+async function syncPending(successMsg) {
+  if (queueRunning || !state.spreadsheetId || !state.session.accessToken) return;
+  const todo = waitingOps();
+  if (!todo.length) return;
+  queueRunning = true;
+  state.syncStatus = 'syncing'; render();
+  let failure = null, clashes = 0;
+  try {
+    if (navigator.onLine === false) throw new Error('offline');
+    for (const op of todo) {
+      const live = state.pendingOps.find((o) => o.opId === op.opId);
+      if (!live || live.conflict) continue;
+      let res;
+      try { res = await sendOp(live); } catch (e) { failure = e; break; }
+      if (res.done) {
+        const after = res.done;
+        state.workspaces[live.tripId] = after;
+        const serverNow = after.expenses.find((e) => e.entryId === live.entryId);
+        const cur = state.pendingOps.find((o) => o.opId === live.opId);
+        if (cur === live) state.pendingOps = state.pendingOps.filter((o) => o.opId !== live.opId);
+        // Edited again while it was being sent: keep it, measured against what was just written.
+        else if (cur) state.pendingOps = state.pendingOps.map((o) => (o.opId === live.opId ? { ...o, baseFingerprint: serverNow ? entryFingerprint(serverNow) : null } : o));
+      } else if (res.clash) {
+        clashes++;
+        state.pendingOps = state.pendingOps.map((o) => (o.opId === live.opId ? { ...o, conflict: res.clash } : o));
+      } else {
+        state.pendingOps = state.pendingOps.filter((o) => o.opId !== live.opId);
+      }
+      saveStored();
+    }
+  } catch (e) { failure = e; }
+  queueRunning = false;
+
+  if (!failure) {
+    state.syncStatus = 'synced'; state.syncError = ''; state.lastSyncedAt = Date.now();
+    if (clashes) showToast(`Someone else changed ${clashes === 1 ? 'an entry' : 'entries'} you edited. Choose which version to keep.`);
+    else if (successMsg) showToast(successMsg);
+  } else {
+    state.syncStatus = 'error';
+    const n = waitingOps().length;
+    const saved = n === 1 ? '1 change is' : `${n} changes are`;
+    const m = String(failure.message || '');
+    state.syncError = /403|permission/i.test(m) ? `No edit permission on this Google Sheet. ${saved} saved on your phone.` : '';
+    showToast(successMsg ? 'Saved on your phone. It will sync when you are back online.' : (state.syncError || "Can't reach Google. Your changes are saved on your phone."));
+  }
+  saveStored(); render();
+  if (!failure && clashes) openConflictModal();
+}
+
+function openConflictModal() {
+  const op = clashOps()[0];
+  if (!op) return;
+  const ws = state.workspaces[op.tripId];
+  const base = ws?.baseCurrency || op.entry.currency;
+  const title = String(op.entry.title || '').trim() || 'this entry';
+  let heading, explain, mineLabel, theirsLabel;
+  if (op.kind === 'DELETE') {
+    heading = `You deleted "${title}", but someone edited it`;
+    explain = 'You removed this entry while you had no signal. Since then someone else changed it on the sheet.';
+    mineLabel = 'Delete anyway'; theirsLabel = 'Keep it';
+  } else if (op.conflict.kind === 'DELETED_ELSEWHERE') {
+    heading = `"${title}" was deleted`;
+    explain = 'You edited this entry while you had no signal. Someone else has deleted it from the sheet since.';
+    mineLabel = 'Add it back'; theirsLabel = 'Leave it deleted';
+  } else {
+    heading = `Someone else changed "${title}"`;
+    explain = 'You edited this entry while you had no signal, and someone else edited it too. Pick the version to keep.';
+    mineLabel = 'Keep mine'; theirsLabel = 'Keep theirs';
+  }
+  const describe = (e) => {
+    const names = Object.entries(e.allocationsByPersonId || {}).filter(([, v]) => v > 0).map(([id]) => ws?.roster.find((p) => p.personId === id)?.displayName).filter(Boolean);
+    return [
+      `<div class="cv-title">${esc(e.title || 'Untitled')}</div>`,
+      `<div class="cv-line">${esc(formatMoney(e.baseAmount, base))} on ${esc(e.date)}</div>`,
+      `<div class="cv-line">Paid by ${esc(e.paidByName || 'unknown')}</div>`,
+      names.length ? `<div class="cv-line">Split: ${esc(names.join(', '))}</div>` : '',
+      e.notes ? `<div class="cv-line">Note: ${esc(e.notes)}</div>` : ''
+    ].join('');
+  };
+  const card = (label, inner) => `<div class="conflict-card"><div class="cv-label">${label}</div>${inner}</div>`;
+  showModal(`
+    <h3>${esc(heading)}</h3>
+    <p class="hint" style="margin:0 0 10px;">${esc(explain)}</p>
+    ${card('Your version', op.kind === 'DELETE' ? '<div class="cv-title">Deleted</div>' : describe(op.entry))}
+    ${card('On the sheet now', op.conflict.theirs ? describe(op.conflict.theirs) : '<div class="cv-title">Deleted</div>')}
+    <div class="row-2" style="margin-top:12px;">
+      <button class="btn-outline" id="cfTheirs">${esc(theirsLabel)}</button>
+      <button class="btn-primary" id="cfMine">${esc(mineLabel)}</button>
+    </div>`, () => {
+    document.getElementById('cfMine').addEventListener('click', () => {
+      state.pendingOps = pqKeepMine(state.pendingOps, op.opId);
+      saveStored(); closeModal(); render();
+      syncPending('Your version was saved.').then(() => { if (clashOps().length && !document.getElementById('cfMine')) openConflictModal(); });
+    });
+    document.getElementById('cfTheirs').addEventListener('click', () => {
+      state.pendingOps = state.pendingOps.filter((o) => o.opId !== op.opId);
+      saveStored(); closeModal(); render();
+      showToast('Kept the version on the sheet.');
+      if (clashOps().length) openConflictModal();
+    });
+  });
+}
+
+function renderQueueBanner() {
+  const waiting = waitingOps().length;
+  const clashes = clashOps().length;
+  const offline = state.syncStatus === 'error';
+  if (!waiting && !clashes && !offline) return '';
+  const changes = waiting === 1 ? '1 change' : `${waiting} changes`;
+  const last = state.lastSyncedAt ? ` Showing what you last synced ${agoLabel(state.lastSyncedAt)}.` : '';
+  let text = '', btn = '';
+  if (clashes && !waiting && !offline) {
+    text = clashes === 1 ? 'An entry you edited was also changed by someone else.' : `${clashes} entries you edited were also changed by someone else.`;
+    btn = '<button class="queue-btn" id="reviewConflictBtn">Review</button>';
+  } else if (offline) {
+    text = (state.syncError || (waiting ? `No connection. ${changes} saved on your phone and will sync automatically.` : "Can't reach Google.")) + last;
+    btn = `<button class="queue-btn" id="queueSyncBtn">${waiting ? 'Sync now' : 'Retry'}</button>`;
+  } else if (state.syncStatus === 'syncing') {
+    text = `Sending ${changes} to the sheet...`;
+  } else {
+    text = `${changes} waiting to sync.`;
+    btn = '<button class="queue-btn" id="queueSyncBtn">Sync now</button>';
+  }
+  return `<div class="queue-banner"><span>${esc(text)}</span>${btn}</div>`;
+}
+function bindQueueBanner() {
+  document.getElementById('queueSyncBtn')?.addEventListener('click', async () => {
+    if (navigator.onLine === false) { showToast("You're offline. Your changes are saved on your phone."); return; }
+    if (Date.now() >= state.session.expiresAt) {
+      try { await signInWithGoogle(''); } catch (e) { showToast(e.message); return; }
+    }
+    refreshAllTrips();
+  });
+  document.getElementById('reviewConflictBtn')?.addEventListener('click', openConflictModal);
+}
+
 async function refreshAllTrips() {
   if (!state.spreadsheetId) return;
   state.syncStatus = 'syncing';
@@ -1020,19 +1296,26 @@ async function refreshAllTrips() {
     for (const t of trips) {
       try {
         workspaces[t.tripId] = await loadWorkspace(t);
-      } catch (_) {}
+      } catch (_) {
+        if (state.workspaces[t.tripId]) workspaces[t.tripId] = state.workspaces[t.tripId];
+      }
     }
     state.trips = trips;
     state.workspaces = workspaces;
     state.syncStatus = 'synced';
     state.syncError = '';
+    state.lastSyncedAt = Date.now();
     saveStored();
   } catch (err) {
     state.syncStatus = 'error';
-    state.syncError = err.message;
+    state.syncError = '';
     showToast(err.message);
   }
   render();
+  if (state.syncStatus === 'synced') {
+    await syncPending();
+    if (clashOps().length) openConflictModal();
+  }
 }
 
 async function loadWorkspace(summary) {
@@ -1202,8 +1485,9 @@ function render() {
     return;
   }
   if (state.activeTripId && state.workspaces[state.activeTripId]) {
-    app.innerHTML = renderWorkspace(state.workspaces[state.activeTripId]);
-    bindWorkspace(state.workspaces[state.activeTripId]);
+    const view = viewWs(state.activeTripId);
+    app.innerHTML = renderWorkspace(view);
+    bindWorkspace(view);
     return;
   }
   app.innerHTML = renderTripHub();
@@ -1351,6 +1635,7 @@ function renderTripHub() {
         <button class="btn-text" style="padding:0 0 0 4px;" id="identityPickBtn" aria-label="Switch person">${avatar(me, 'lg')}</button>
       </div>
     </div>
+    ${renderQueueBanner()}
     <div class="container">
       <div class="hero">
         <div class="hero-eyebrow">Viewing as ${esc(me)}</div>
@@ -1362,7 +1647,7 @@ function renderTripHub() {
           <h3>No trips yet</h3>
           <p>Create your first trip to start splitting costs and planning days.</p>
         </div>` : state.trips.map((t) => {
-          const ws = state.workspaces[t.tripId];
+          const ws = viewWs(t.tripId);
           const roster = ws?.roster || PRESET_CORE;
           const bals = ws ? computeBalances(ws.roster, ws.expenses) : [];
           const myRow = bals.find((b) => b.person.displayName.toLowerCase() === me.toLowerCase());
@@ -1395,6 +1680,7 @@ function renderTripHub() {
 }
 
 function bindTripHub() {
+  bindQueueBanner();
   document.getElementById('dismissInstallBtn')?.addEventListener('click', () => { state.dismissedInstallBanner = true; saveStored(); render(); });
   document.getElementById('syncBtn')?.addEventListener('click', async () => {
     if (Date.now() >= state.session.expiresAt) {
@@ -1427,6 +1713,7 @@ function renderWorkspace(ws) {
       </div>
       ${renderSyncPill()}
     </div>
+    ${renderQueueBanner()}
     <div class="container">
       ${state.activeTab === 'expenses' ? renderExpensesTab(ws) : ''}
       ${state.activeTab === 'agenda' ? renderAgendaTab(ws) : ''}
@@ -1439,6 +1726,7 @@ function renderWorkspace(ws) {
 }
 
 function bindWorkspace(ws) {
+  bindQueueBanner();
   document.getElementById('backHubBtn')?.addEventListener('click', () => { state.activeTripId = null; render(); });
   document.getElementById('syncBtn')?.addEventListener('click', async () => {
     if (Date.now() >= state.session.expiresAt) {
@@ -1481,11 +1769,12 @@ function renderExpensesTab(ws) {
   const view = state.expView;
   const money = (n) => formatMoney(n, ws.baseCurrency);
   const bals = computeBalances(ws.roster, ws.expenses);
+  const pendingIds = new Set(state.pendingOps.filter((o) => o.tripId === ws.summary.tripId).map((o) => o.entryId));
 
   const payments = ws.expenses.filter((e) => e.type === 'PAYMENT')
-    .sort((a, b) => (b.date || '').localeCompare(a.date || '') || (b.sheetRowNumber || 0) - (a.sheetRowNumber || 0));
+    .sort((a, b) => (b.date || '').localeCompare(a.date || '') || (b.sheetRowNumber ?? 1e9) - (a.sheetRowNumber ?? 1e9));
   const sorted = ws.expenses.filter((e) => e.type === 'EXPENSE')
-    .sort((a, b) => (b.date || '').localeCompare(a.date || '') || (b.sheetRowNumber || 0) - (a.sheetRowNumber || 0));
+    .sort((a, b) => (b.date || '').localeCompare(a.date || '') || (b.sheetRowNumber ?? 1e9) - (a.sheetRowNumber ?? 1e9));
   const grouped = {};
   sorted.forEach((e) => { (grouped[e.date] ||= []).push(e); });
 
@@ -1550,13 +1839,14 @@ function renderExpensesTab(ws) {
     const bens = Object.entries(e.allocationsByPersonId).filter(([, v]) => v > 0).map(([pid]) => ws.roster.find((p) => p.personId === pid)?.displayName).filter(Boolean);
     const adHoc = ['EXACT_AMOUNTS', 'SHARES', 'PERCENTAGES'].includes(e.splitMode);
     const isPay = e.type === 'PAYMENT';
+    const waitingTag = pendingIds.has(e.entryId) ? ' <span class="pill pill-amber" style="font-size:11px; padding:2px 8px;">Waiting to sync</span>' : '';
     const sub = isPay
       ? `${esc(e.paidByName)} paid ${esc(bens.join(', '))}`
       : `${esc(e.paidByName)} paid &middot; split ${bens.length === ws.roster.length ? 'with everyone' : plural(bens.length, 'way', 'ways')}`;
     return `<div class="row tappable exp-row" data-entry="${esc(e.entryId)}">
       <span class="cat-icon">${icon(isPay ? 'receipt' : categoryIconName(e.category))}</span>
       <div class="row-main">
-        <div class="row-title">${esc(e.title)} ${adHoc ? `<span class="pill pill-amber" style="font-size:11px; padding:2px 8px;">Custom split</span>` : ''}</div>
+        <div class="row-title">${esc(e.title)}${waitingTag} ${adHoc ? `<span class="pill pill-amber" style="font-size:11px; padding:2px 8px;">Custom split</span>` : ''}</div>
         <div class="row-sub">${sub}</div>
         ${e.notes ? `<div class="row-sub" style="color:var(--cobalt);">${esc(e.notes)}</div>` : ''}
       </div>
@@ -1876,11 +2166,12 @@ function bindSettingsTab(ws) {
     if (code.length !== 3 || !(rate > 0)) { showToast('Enter a valid 3-letter currency & positive rate.'); return; }
     const currencies = [...new Set([...ws.activeCurrencies, code])];
     const history = [...ws.fxRateHistory.filter((r) => r.currencyCode.toUpperCase() !== code), { effectiveTimestamp: new Date().toISOString(), currencyCode: code, rateToBase: rate }];
-    const repriced = repriceEntries(ws.expenses, code, ws.baseCurrency, rate);
-    const changed = repriced.filter((e, i) => e !== ws.expenses[i]);
+    const sheetWs = state.workspaces[ws.summary.tripId] || ws;
+    const repriced = repriceEntries(sheetWs.expenses, code, ws.baseCurrency, rate);
+    const changed = repriced.filter((e, i) => e !== sheetWs.expenses[i]);
     await saveSettingsAndIndex(ws, ws.summary, currencies, history, ws.roster,
       changed.length ? `Rate saved. ${plural(changed.length, 'expense', 'expenses')} updated.` : `FX rate saved: 1 ${code} = ${rate} ${ws.baseCurrency}`,
-      changed.length ? { repriced, changed } : null);
+      changed.length ? { repriced, changed } : { repriced, changed: [] }, code, rate);
   });
   document.querySelectorAll('.preset-person-btn').forEach((btn) => {
     btn.addEventListener('click', async () => {
@@ -1906,7 +2197,7 @@ function bindSettingsTab(ws) {
 }
 
 // --- Sheet Write Operations ---
-async function saveSettingsAndIndex(ws, summary, currencies, fxHistory, roster, toastMsg, reprice = null) {
+async function saveSettingsAndIndex(ws, summary, currencies, fxHistory, roster, toastMsg, reprice = null, fxCode = null, fxRate = 0) {
   state.syncStatus = 'syncing'; render();
   try {
     await clearRange(state.spreadsheetId, `'${summary.settingsTabName}'!A1:F200`);
@@ -1926,7 +2217,12 @@ async function saveSettingsAndIndex(ws, summary, currencies, fxHistory, roster, 
         await updateValues(state.spreadsheetId, `'${summary.expensesTabName}'!A${e.sheetRowNumber}`, [buildExpenseSheetRow(e, roster, e.sheetRowNumber)]);
       }
     }
-    state.workspaces[summary.tripId] = { ...ws, summary, activeCurrencies: currencies, fxRateHistory: fxHistory, roster, expenses: reprice ? reprice.repriced : ws.expenses };
+    const sheetWs = state.workspaces[summary.tripId] || ws;
+    state.workspaces[summary.tripId] = { ...sheetWs, summary, activeCurrencies: currencies, fxRateHistory: fxHistory, roster, expenses: reprice ? reprice.repriced : sheetWs.expenses };
+    if (fxCode) {
+      // Waiting entries take the new rate too, and are measured against the re-priced sheet rows.
+      state.pendingOps = pqRebase(pqRepriceWaiting(state.pendingOps, summary.tripId, fxCode, summary.baseCurrency, fxRate), summary.tripId, reprice ? reprice.changed : []);
+    }
     state.trips = state.trips.map((t) => t.tripId === summary.tripId ? summary : t);
     state.syncStatus = 'synced';
     showToast(toastMsg);
@@ -2295,27 +2591,16 @@ function openExpenseModal(ws, existing, prefill) {
       renderCustom();
     }));
     document.getElementById('expCancelBtn').addEventListener('click', closeModal);
-    document.getElementById('delExpBtn')?.addEventListener('click', async () => {
-      closeModal(); state.syncStatus = 'syncing'; render();
-      try {
-        const tab = ws.summary.expensesTabName;
-        const map = await getSheetMap(state.spreadsheetId);
-        const ids = await getValues(state.spreadsheetId, `'${tab}'!A1:A1000`);
-        const idx = ids.findIndex((r) => (r[0] || '').trim() === existing.entryId);
-        if (idx >= EXP_FIRST_DATA_ROW - 1) {
-          await deleteRow(state.spreadsheetId, map[tab], idx + 1);
-          const rem = ws.expenses.filter((x) => x.entryId !== existing.entryId);
-          if (rem.length) {
-            await updateValues(state.spreadsheetId, `'${tab}'!A${EXP_FIRST_DATA_ROW}`, rem.map((e, i) => buildExpenseSheetRow(e, ws.roster, EXP_FIRST_DATA_ROW + i)));
-          }
-          state.workspaces[ws.summary.tripId] = await loadWorkspace(ws.summary);
-        }
-        state.syncStatus = 'synced'; showToast('Entry deleted.');
-      } catch (e) { state.syncStatus = 'error'; showToast(e.message); }
-      render();
+    document.getElementById('delExpBtn')?.addEventListener('click', () => {
+      closeModal();
+      const tripId = ws.summary.tripId;
+      const sheetEntry = (state.workspaces[tripId]?.expenses || []).find((x) => x.entryId === existing.entryId) || null;
+      state.pendingOps = pqEnqueueDelete(state.pendingOps, tripId, existing, sheetEntry, Date.now(), uuid());
+      saveStored(); render();
+      syncPending('Entry deleted.');
     });
 
-    document.getElementById('expSaveBtn').addEventListener('click', async () => {
+    document.getElementById('expSaveBtn').addEventListener('click', () => {
       const origAmt = Number(document.getElementById('expAmt').value);
       const curr = document.getElementById('expCurr').value;
       const fx = curr === ws.baseCurrency ? 1.0 : (Number(document.getElementById('expFx').value) || 1.0);
@@ -2343,30 +2628,13 @@ function openExpenseModal(ws, existing, prefill) {
         allocationsByPersonId: allocations
       };
 
-      closeModal(); state.syncStatus = 'syncing'; render();
-      try {
-        const tab = ws.summary.expensesTabName;
-        const rowsA = await getValues(state.spreadsheetId, `'${tab}'!A1:A1000`);
-        let matchRow = null;
-        for (let i = EXP_FIRST_DATA_ROW - 1; i < rowsA.length; i++) {
-          if ((rowsA[i][0] || '').trim() === entry.entryId) { matchRow = i + 1; break; }
-        }
-        if (matchRow) {
-          await updateValues(state.spreadsheetId, `'${tab}'!A${matchRow}`, [buildExpenseSheetRow(entry, ws.roster, matchRow)]);
-        } else {
-          const nextRow = Math.max(rowsA.length + 1, EXP_FIRST_DATA_ROW);
-          await appendValues(state.spreadsheetId, `'${tab}'!A${EXP_HEADER_ROW}`, [buildExpenseSheetRow(entry, ws.roster, nextRow)]);
-          const verify = await getValues(state.spreadsheetId, `'${tab}'!A${EXP_FIRST_DATA_ROW}:A1000`);
-          const fIdx = verify.findIndex((r) => (r[0] || '').trim() === entry.entryId);
-          if (fIdx < 0) throw new Error('Read-after-write verification failed.');
-          if (EXP_FIRST_DATA_ROW + fIdx !== nextRow) {
-            await updateValues(state.spreadsheetId, `'${tab}'!A${EXP_FIRST_DATA_ROW + fIdx}`, [buildExpenseSheetRow(entry, ws.roster, EXP_FIRST_DATA_ROW + fIdx)]);
-          }
-        }
-        state.workspaces[ws.summary.tripId] = await loadWorkspace(ws.summary);
-        state.syncStatus = 'synced'; showToast('Saved & verified.');
-      } catch (e) { state.syncStatus = 'error'; showToast(e.message); }
-      render();
+      // Kept on the phone first, so nothing is lost without signal; sent to the sheet right after.
+      closeModal();
+      const tripId = ws.summary.tripId;
+      const sheetEntry = (state.workspaces[tripId]?.expenses || []).find((x) => x.entryId === entry.entryId) || null;
+      state.pendingOps = pqEnqueueSave(state.pendingOps, tripId, entry, sheetEntry, Date.now(), uuid());
+      saveStored(); render();
+      syncPending(type === 'PAYMENT' ? 'Payment recorded.' : 'Expense saved.');
     });
   });
 }
@@ -2444,7 +2712,8 @@ async function uploadTripPhoto(ws, file) {
     await appendValues(state.spreadsheetId, `'${ws.summary.photosTabName}'!A:H`, [[
       photo.photoId, textCell(photo.uploadedAt), photo.uploadedBy, dateCell(photo.dayDate), photo.caption, photo.driveFileId, photo.imageUrl, photo.mimeType
     ]]);
-    state.workspaces[ws.summary.tripId] = { ...ws, photos: [photo, ...ws.photos] };
+    const sheetWs = state.workspaces[ws.summary.tripId] || ws;
+    state.workspaces[ws.summary.tripId] = { ...sheetWs, photos: [photo, ...sheetWs.photos] };
     state.syncStatus = 'synced'; showToast('Photo uploaded!');
   } catch (e) { state.syncStatus = 'error'; showToast(e.message); }
   render();
@@ -2549,12 +2818,26 @@ async function checkForWebUpdates(manual = false) {
   }
 }
 
+// Send waiting changes as soon as the phone has a connection again.
+function flushWhenBackOnline() {
+  setTimeout(() => {
+    if (!state.spreadsheetId || !state.session.accessToken) return;
+    if (waitingOps().length) syncPending();
+    else if (state.syncStatus === 'error' && Date.now() < state.session.expiresAt) refreshAllTrips();
+  }, 1500);
+}
+window.addEventListener('online', flushWhenBackOnline);
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible' && navigator.onLine !== false && waitingOps().length && Date.now() < state.session.expiresAt) flushWhenBackOnline();
+});
+
 // --- Boot ---
 loadStored();
 if ('serviceWorker' in navigator) {
   navigator.serviceWorker.register('./sw.js').then((reg) => reg.update().catch(() => {})).catch(() => {});
 }
 render();
+if (clashOps().length) openConflictModal();
 checkForWebUpdates(false);
 if (state.session.accessToken && Date.now() < state.session.expiresAt && state.spreadsheetId) {
   refreshAllTrips();
