@@ -1,7 +1,7 @@
 {
-  "versionCode": 7,
-  "versionName": "1.0.7",
-  "pwaVersion": "1.0.7",
+  "versionCode": 8,
+  "versionName": "1.0.8",
+  "pwaVersion": "1.0.8",
   "apkUrl": "https://donaldmfriend.github.io/qmat-trips-site/QMAT-Trips.apk",
   "releaseNotes": "Clearer Settle up / Balances / Expenses views, readable trip cards, fixed date numbers and extra blank space, and a cleaner Google Sheet with a formula-driven Balances tab."
 }
