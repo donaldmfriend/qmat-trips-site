@@ -13,7 +13,16 @@
   <link rel="icon" type="image/png" href="../qmat-trips-logo.png" />
   <link rel="apple-touch-icon" href="../qmat-trips-logo.png" />
   <link rel="stylesheet" href="./styles.css" />
-  <script src="https://accounts.google.com/gsi/client" async defer></script>
+  <script>
+    // Google sign-in loads asynchronously, as before. The ?demo=1 sample mode never contacts Google, so it skips it.
+    if (!/[?&]demo=1(&|$)/.test(location.search)) {
+      var gsi = document.createElement('script');
+      gsi.src = 'https://accounts.google.com/gsi/client';
+      gsi.async = true;
+      gsi.defer = true;
+      document.head.appendChild(gsi);
+    }
+  </script>
 </head>
 <body>
   <div id="app"></div>

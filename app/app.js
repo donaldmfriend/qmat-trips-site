@@ -11,6 +11,8 @@ const SCOPES = [
 ].join(' ');
 
 const STORAGE_KEY = 'qmat_trips_pwa_state_v1';
+// ?demo=1 runs the app on built-in sample data with no Google access (used by the portfolio site). See demo.js.
+const DEMO = new URLSearchParams(location.search).get('demo') === '1';
 const SHEETS_BASE = 'https://sheets.googleapis.com/v4/spreadsheets';
 const DRIVE_BASE = 'https://www.googleapis.com/drive/v3/files';
 
@@ -59,6 +61,7 @@ let pendingTokenResolve = null;
 let pendingTokenReject = null;
 
 function loadStored() {
+  if (DEMO) return;
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (!raw) return;
@@ -77,6 +80,7 @@ function loadStored() {
 }
 
 function saveStored() {
+  if (DEMO) return;
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify({
       session: state.session,
@@ -479,6 +483,10 @@ async function ensureDriveFolder(name, parentId = null) {
 }
 
 async function uploadImageToDrive(folderId, fileName, mimeType, fileOrBlob) {
+  if (DEMO) { // keep the picture in this browser tab only
+    const fileId = uuid();
+    return { fileId, imageUrl: URL.createObjectURL(fileOrBlob) };
+  }
   const token = await getValidToken();
   const metadata = new Blob([JSON.stringify({ name: fileName, parents: [folderId] })], { type: 'application/json' });
   const form = new FormData();
@@ -953,6 +961,7 @@ function buildSettingsRows(summary, currencies, fxHistory, roster) {
 
 // --- Data Loaders & Mutators ---
 async function connectMasterOrExisting(createNew, urlOrId = '') {
+  if (DEMO) { showToast('Not available in the demo.'); return; }
   state.syncStatus = 'syncing';
   render();
   try {
@@ -2367,9 +2376,11 @@ function openGlobalSettingsModal() {
       closeModal(); checkForWebUpdates(true);
     });
     document.getElementById('changeSheetBtn').addEventListener('click', () => {
+      if (DEMO) { closeModal(); showToast('Not available in the demo.'); return; }
       state.spreadsheetId = ''; state.spreadsheetUrl = ''; saveStored(); closeModal(); render();
     });
     document.getElementById('signOutBtn').addEventListener('click', () => {
+      if (DEMO) { closeModal(); showToast('Not available in the demo.'); return; }
       state.session = { email: '', displayName: '', accessToken: '', expiresAt: 0 };
       saveStored(); closeModal(); render();
     });
@@ -2833,6 +2844,17 @@ document.addEventListener('visibilitychange', () => {
 
 // --- Boot ---
 loadStored();
+if (DEMO) {
+  // Sample data, no Google access, nothing stored. Everything below the demo branch is the normal app boot.
+  import('./demo.js').then((m) => m.startDemo({
+    state, render, showToast, refreshAllTrips, appVersion: APP_VERSION,
+    buildExpensesTopBlock, buildExpenseSheetRow, buildSettingsRows, computeSplitAllocations,
+    roundCents, defaultTabName, siblingTabName
+  })).catch((err) => {
+    console.error('QMAT demo failed to load', err);
+    try { window.parent.postMessage({ type: 'qmat-demo-error', message: String(err && err.message || err) }, '*'); } catch (_) {}
+  });
+} else {
 if ('serviceWorker' in navigator) {
   navigator.serviceWorker.register('./sw.js').then((reg) => reg.update().catch(() => {})).catch(() => {});
 }
@@ -2845,4 +2867,5 @@ if (state.session.accessToken && Date.now() < state.session.expiresAt && state.s
   state.syncStatus = 'error';
   state.syncError = 'Session expired. Tap Retry / Re-auth.';
   render();
+}
 }
