@@ -1,7 +1,7 @@
 {
-  "versionCode": 12,
-  "versionName": "1.0.12",
-  "pwaVersion": "1.0.12",
+  "versionCode": 13,
+  "versionName": "1.0.13",
+  "pwaVersion": "1.0.13",
   "apkUrl": "https://donaldmfriend.github.io/qmat-trips-site/QMAT-Trips.apk",
   "releaseNotes": "Settle up now lists each pair of people who actually owe each other, with what they owe each other netted into one amount. Pairs with nothing between them are not shown."
 }
