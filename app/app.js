@@ -1,6 +1,6 @@
 // QMAT Trips — iPhone / Web PWA sharing the exact QMAT Trips Google Sheets & Drive schema
 
-const APP_VERSION = '1.0.12';
+const APP_VERSION = '1.0.13';
 const WEB_CLIENT_ID = '501018021150-m3g9dmh9nr98buj9muq4ao7aru89jto9.apps.googleusercontent.com';
 const SCOPES = [
   'https://www.googleapis.com/auth/spreadsheets',
@@ -24,12 +24,17 @@ const PRESET_CORE = [
   { personId: 'p_jeff', displayName: 'Jeff', groupType: 'Core', linkedPartnerOf: '', active: true }
 ];
 const PRESET_PARTNERS = [
-  { personId: 'p_lauryn', displayName: 'Lauryn', groupType: 'Partner', linkedPartnerOf: '', active: true },
-  { personId: 'p_anna', displayName: 'Anna', groupType: 'Partner', linkedPartnerOf: '', active: true },
-  { personId: 'p_ana', displayName: 'Ana', groupType: 'Partner', linkedPartnerOf: '', active: true },
-  { personId: 'p_audra', displayName: 'Audra', groupType: 'Partner', linkedPartnerOf: '', active: true }
+  { personId: 'p_lauryn', displayName: 'Lauryn', groupType: 'Partner', linkedPartnerOf: 'p_andrew', active: true },
+  { personId: 'p_anna', displayName: 'Anna', groupType: 'Partner', linkedPartnerOf: 'p_donald', active: true },
+  { personId: 'p_ana', displayName: 'Ana', groupType: 'Partner', linkedPartnerOf: 'p_eric', active: true },
+  { personId: 'p_audra', displayName: 'Audra', groupType: 'Partner', linkedPartnerOf: 'p_ivan', active: true }
 ];
 const ALL_PRESETS = [...PRESET_CORE, ...PRESET_PARTNERS];
+// Each partner is always paired with the same friend, whether or not the roster stores the link.
+const DEFAULT_PARTNER_LINKS = { p_lauryn: 'p_andrew', p_anna: 'p_donald', p_ana: 'p_eric', p_audra: 'p_ivan' };
+function effectiveLink(person) {
+  return (person.linkedPartnerOf || '').trim() || DEFAULT_PARTNER_LINKS[person.personId] || '';
+}
 const CATEGORIES = ['Food', 'Flights', 'Lodging', 'Transit', 'Activities', 'Drinks', 'Other'];
 const VIDEO_EXTS = new Set(['mp4', 'mov', 'm4v', 'avi', 'mkv', 'webm', '3gp', 'wmv', 'flv', 'mpeg', 'mpg']);
 const ALLOWED_MIMES = new Set(['image/jpeg', 'image/jpg', 'image/png', 'image/webp', 'image/heic', 'image/heif']);
@@ -759,7 +764,7 @@ function computeBalances(roster, entries) {
 function computeCoupleBalances(roster, personBalances) {
   const groups = {};
   personBalances.forEach((pb) => {
-    const link = (pb.person.linkedPartnerOf || '').trim();
+    const link = effectiveLink(pb.person);
     const target = link ? roster.find((r) => r.personId === link || r.displayName === link) : null;
     const key = target && target.personId !== pb.person.personId ? target.personId : pb.person.personId;
     if (!groups[key]) groups[key] = [];
@@ -1788,7 +1793,7 @@ function expenseNodes(ws) {
   const couples = computeCoupleBalances(ws.roster, bals);
   return couples.map((c) => {
     const ids = bals.filter((b) => {
-      const link = (b.person.linkedPartnerOf || '').trim();
+      const link = effectiveLink(b.person);
       const target = link ? ws.roster.find((r) => r.personId === link || r.displayName === link) : null;
       const key = target && target.personId !== b.person.personId ? target.personId : b.person.personId;
       return key === c.coupleKey;
