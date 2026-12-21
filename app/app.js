@@ -1,6 +1,6 @@
 // QMAT Trips — iPhone / Web PWA sharing the exact QMAT Trips Google Sheets & Drive schema
 
-const APP_VERSION = '1.0.15';
+const APP_VERSION = '1.0.16';
 const WEB_CLIENT_ID = '501018021150-m3g9dmh9nr98buj9muq4ao7aru89jto9.apps.googleusercontent.com';
 const SCOPES = [
   'https://www.googleapis.com/auth/spreadsheets',
@@ -475,7 +475,7 @@ async function formatTripTabsQuietly(summary, roster, settingsRows) {
   try { ids = await getSheetMap(state.spreadsheetId); } catch (_) { return; }
   const quiet = async (fn) => { try { await fn(); } catch (_) {} };
   if (ids[summary.expensesTabName] != null) await quiet(() => formatExpensesTab(state.spreadsheetId, ids[summary.expensesTabName], roster.length));
-  if (ids[summary.agendaTabName] != null) await quiet(() => formatTableTab(state.spreadsheetId, ids[summary.agendaTabName], 6 + roster.length, [95, 80, 170, 200, 320]));
+  if (ids[summary.agendaTabName] != null) await quiet(() => formatTableTab(state.spreadsheetId, ids[summary.agendaTabName], AGENDA_HEADERS.length, [95, 50, 170, 320, 220, 280, 220]));
   if (ids[summary.photosTabName] != null) await quiet(() => formatTableTab(state.spreadsheetId, ids[summary.photosTabName], 8, [200, 170, 120, 95, 200, 230, 260, 110]));
   if (ids['Trips_Index'] != null) await quiet(() => formatTableTab(state.spreadsheetId, ids['Trips_Index'], 12, [90, 200, 160, 95, 95, 100, 200, 200, 230, 230, 230, 90]));
   if (ids[summary.settingsTabName] != null) {
@@ -1359,7 +1359,7 @@ async function refreshAllTrips() {
         if (state.workspaces[t.tripId]) workspaces[t.tripId] = state.workspaces[t.tripId];
       }
     }
-    state.trips = trips;
+    state.trips = trips.map((t) => (workspaces[t.tripId] ? { ...t, startDate: workspaces[t.tripId].summary.startDate, endDate: workspaces[t.tripId].summary.endDate } : t));
     state.workspaces = workspaces;
     state.syncStatus = 'synced';
     state.syncError = '';
@@ -1462,27 +1462,7 @@ async function loadWorkspace(summary) {
   if (needsTidy) await formatTripTabsQuietly(updatedSummary, finalRoster, sRows);
 
   // Parse agenda
-  const agendaDays = [];
-  if (aRows.length >= 2) {
-    const hdr = aRows[0];
-    const linksIdx = hdr.indexOf('LinksAndNotes');
-    for (let r = 1; r < aRows.length; r++) {
-      const row = aRows[r];
-      const date = normalizeDate(row[0]);
-      if (!date) continue;
-      const personPlans = {};
-      for (let c = 5; c < hdr.length; c++) {
-        if (c !== linksIdx && hdr[c]) personPlans[hdr[c]] = row[c] || '';
-      }
-      finalRoster.forEach((p) => { if (!(p.displayName in personPlans)) personPlans[p.displayName] = ''; });
-      agendaDays.push({
-        date, dayNumber: Number(row[1]) || r, dayTitle: row[2] || `Day ${r}`,
-        dayBannerImageUrl: row[3] || '', sharedPlan: row[4] || '',
-        personPlans, linksAndNotes: linksIdx >= 0 ? (row[linksIdx] || '') : '',
-        sheetRowNumber: r + 1
-      });
-    }
-  }
+  const agendaDays = parseAgendaRows(aRows, updatedSummary.startDate);
 
   // Parse photos
   const photos = pRows.map((row) => {
@@ -1494,7 +1474,135 @@ async function loadWorkspace(summary) {
     };
   }).filter(Boolean);
 
-  return { summary: updatedSummary, baseCurrency, activeCurrencies, fxRateHistory, roster: finalRoster, expenses, agendaDays, photos };
+  const range = agendaDateRange(agendaDays);
+  const tripSummary = range ? { ...updatedSummary, startDate: range[0], endDate: range[1] } : updatedSummary;
+  return { summary: tripSummary, baseCurrency, activeCurrencies, fxRateHistory, roster: finalRoster, expenses, agendaDays, photos };
+}
+
+// --- Agenda tab: Date, Day, Location, Activities, Accommodations, Notes, Cover Image URL ---
+// Columns are found by heading, so a planning sheet pasted in (title row first, "Days"/"Activity" headings, dates
+// like 3/20) reads the same way, and rows added in the sheet become days in the app.
+const AGENDA_HEADERS = ['Date', 'Day', 'Location', 'Activities', 'Accommodations', 'Notes', 'Cover Image URL'];
+const AGENDA_FIELDS = ['date', 'day', 'location', 'activities', 'accommodations', 'notes', 'cover'];
+const AGENDA_ALIASES = {
+  date: ['date', 'days'],
+  day: ['day', 'daynumber', 'day number', '#'],
+  location: ['location', 'locations', 'place', 'daytitle'],
+  activities: ['activities', 'activity', 'sharedplan', 'plan'],
+  accommodations: ['accommodations', 'accomodations', 'accommodation', 'accomodation', 'lodging', 'stay'],
+  notes: ['notes', 'note', 'linksandnotes'],
+  cover: ['cover image url', 'coverimageurl', 'cover image', 'daybannerimageurl']
+};
+
+function agendaLocate(rows) {
+  for (let r = 0; r < Math.min(rows.length, 6); r++) {
+    const headers = (rows[r] || []).map((h) => String(h == null ? '' : h));
+    const cols = {};
+    const used = new Set();
+    for (const f of AGENDA_FIELDS) {
+      for (const alias of AGENDA_ALIASES[f]) {
+        const idx = headers.findIndex((h) => h.trim().toLowerCase() === alias);
+        if (idx >= 0 && !used.has(idx)) { cols[f] = idx; used.add(idx); break; }
+      }
+    }
+    if (cols.date != null && (cols.location != null || cols.activities != null)) return { headerRow: r, headers, cols };
+  }
+  return null;
+}
+
+function agendaParseDate(raw, tripStart) {
+  const n = normalizeDate(raw);
+  if (/^\d{4}-\d{2}-\d{2}$/.test(n)) return n;
+  const m = String(raw == null ? '' : raw).trim().replace(/^'/, '').trim().match(/^(\d{1,2})\/(\d{1,2})$/);
+  if (!m) return null;
+  const start = /^\d{4}-\d{2}-\d{2}$/.test(tripStart || '') ? new Date(`${tripStart}T00:00:00Z`) : new Date();
+  const month = +m[1], dom = +m[2];
+  let year = start.getUTCFullYear();
+  let d = new Date(Date.UTC(year, month - 1, dom));
+  if (d.getUTCMonth() !== month - 1 || d.getUTCDate() !== dom) return null;
+  const cutoff = new Date(start); cutoff.setUTCMonth(cutoff.getUTCMonth() - 6);
+  if (d < cutoff) d = new Date(Date.UTC(year + 1, month - 1, dom));
+  return d.toISOString().slice(0, 10);
+}
+
+function parseAgendaRows(rows, tripStart) {
+  const layout = agendaLocate(rows);
+  if (!layout) return [];
+  const c = layout.cols;
+  const cell = (row, f) => (c[f] != null && row[c[f]] != null ? String(row[c[f]]).trim() : '');
+  const found = [];
+  for (let r = layout.headerRow + 1; r < rows.length; r++) {
+    const row = rows[r] || [];
+    const dateCellRaw = cell(row, 'date');
+    if (!dateCellRaw) continue;
+    const date = agendaParseDate(dateCellRaw, tripStart);
+    if (!date) continue;
+    let location = cell(row, 'location');
+    if (/^day\s*\d+$/i.test(location)) location = ''; // an old tab's default "Day 3" title is not a place
+    found.push({
+      date, dayNumber: 0, location, activities: cell(row, 'activities'), accommodations: cell(row, 'accommodations'),
+      notes: cell(row, 'notes'), coverImageUrl: cell(row, 'cover'), sheetRowNumber: r + 1
+    });
+  }
+  const seen = new Set();
+  return found.filter((d) => (seen.has(d.date) ? false : (seen.add(d.date), true)))
+    .sort((a, b) => a.date.localeCompare(b.date)).map((d, i) => ({ ...d, dayNumber: i + 1 }));
+}
+
+function agendaInitialRows(startDate, endDate) {
+  return [AGENDA_HEADERS, ...enumerateDays(startDate, endDate).map((d, i) => [dateCell(d), String(i + 1), '', '', '', '', ''])];
+}
+
+function colLetters(index) {
+  let n = index + 1, out = '';
+  while (n > 0) { const rem = (n - 1) % 26; out = String.fromCharCode(65 + rem) + out; n = Math.floor((n - 1) / 26); }
+  return out;
+}
+
+// Only the columns the app owns are written, so anything else kept beside them is left alone.
+function agendaCellWrites(layout, rowNumber, day, includeDate) {
+  const cols = { ...layout.cols };
+  const writes = [];
+  let next = layout.headers.length;
+  for (const f of ['location', 'activities', 'accommodations', 'notes', 'cover']) {
+    if (cols[f] == null) { cols[f] = next; writes.push({ column: next, row: layout.headerRow + 1, value: AGENDA_HEADERS[AGENDA_FIELDS.indexOf(f)] }); next++; }
+  }
+  const put = (f, v) => { if (cols[f] != null) writes.push({ column: cols[f], row: rowNumber, value: v }); };
+  if (includeDate) { put('date', dateCell(day.date)); put('day', String(day.dayNumber)); }
+  put('location', day.location || ''); put('activities', day.activities || ''); put('accommodations', day.accommodations || '');
+  put('notes', day.notes || ''); put('cover', day.coverImageUrl || '');
+  return writes;
+}
+
+// "Flight / Tokyo" -> ["Flight", "Tokyo"]. Splits on / ; & , and new lines, but never inside brackets.
+function locationList(raw) {
+  const parts = []; let cur = ''; let depth = 0;
+  for (const ch of String(raw || '')) {
+    if (ch === '(') { depth++; cur += ch; }
+    else if (ch === ')') { if (depth > 0) depth--; cur += ch; }
+    else if (depth === 0 && '/;&,\n\r'.includes(ch)) { parts.push(cur); cur = ''; }
+    else cur += ch;
+  }
+  parts.push(cur);
+  const seen = new Set();
+  return parts.map((p) => p.trim()).filter((p) => p && !seen.has(p.toLowerCase()) && seen.add(p.toLowerCase()));
+}
+
+// "A", "A & B", "A, B, & C"
+function formatLocations(raw) {
+  const l = locationList(raw);
+  if (l.length === 0) return '';
+  if (l.length === 1) return l[0];
+  if (l.length === 2) return `${l[0]} & ${l[1]}`;
+  return `${l.slice(0, -1).join(', ')}, & ${l[l.length - 1]}`;
+}
+
+// The Agenda tab decides which days a trip has; ignore a range long enough to be a mistyped year.
+function agendaDateRange(days) {
+  if (!days.length) return null;
+  const first = days[0].date, last = days[days.length - 1].date;
+  const span = (new Date(`${last}T00:00:00Z`) - new Date(`${first}T00:00:00Z`)) / 86400000;
+  return span >= 0 && span <= 120 ? [first, last] : null;
 }
 
 function parseExpenseRows(eRows, roster, headerIdx, idIdx, baseCurrency) {
@@ -2060,7 +2168,7 @@ function openLedgerDetail(ws, nodes, stack) {
 // --- Tab B: Agenda ---
 function renderAgendaTab(ws) {
   const days = ws.agendaDays.length ? ws.agendaDays : enumerateDays(ws.summary.startDate, ws.summary.endDate).map((d, i) => ({
-    date: d, dayNumber: i + 1, dayTitle: `Day ${i + 1}`, dayBannerImageUrl: '', sharedPlan: '', personPlans: {}, linksAndNotes: ''
+    date: d, dayNumber: i + 1, location: '', activities: '', accommodations: '', notes: '', coverImageUrl: ''
   }));
   const auto = selectAutoDate(ws.summary.startDate, ws.summary.endDate);
   if (!state.selectedAgendaDate || !days.some((d) => d.date === state.selectedAgendaDate)) {
@@ -2076,11 +2184,10 @@ function renderAgendaTab(ws) {
     ${state.agendaMode === 'overview' ? days.map((d) => `
       <div class="card overview-day" data-date="${esc(d.date)}" style="display:flex; gap:10px; align-items:center; cursor:pointer;">
         <div style="width:64px; height:64px; border-radius:10px; overflow:hidden; background:var(--ice); flex-shrink:0; display:flex; align-items:center; justify-content:center; font-weight:700; color:var(--cobalt);">
-          ${d.dayBannerImageUrl ? `<img src="${esc(d.dayBannerImageUrl)}" style="width:100%; height:100%; object-fit:cover;" />` : `D${d.dayNumber}`}
+          ${d.coverImageUrl ? `<img src="${esc(d.coverImageUrl)}" style="width:100%; height:100%; object-fit:cover;" />` : `D${d.dayNumber}`}
         </div>
-        <div>
-          <strong>Day ${d.dayNumber} &middot; ${formatShortDate(d.date)} &mdash; ${esc(d.dayTitle || 'Open Day')}</strong>
-          <div class="muted" style="font-size:12px;">${esc(d.sharedPlan || 'Tap to view or add itinerary details')}</div>
+        <div class="overview-text">
+          <strong>Day ${d.dayNumber} &middot; ${formatShortDate(d.date)}${formatLocations(d.location) ? ` &mdash; ${esc(formatLocations(d.location))}` : ''}</strong>
         </div>
       </div>`).join('') : day ? `
       <div class="date-strip">
@@ -2088,24 +2195,28 @@ function renderAgendaTab(ws) {
       </div>
       <div class="card trip-card agenda-hero" style="margin-bottom:12px;">
         <div class="trip-banner" style="height:180px;">
-          ${day.dayBannerImageUrl ? `<img src="${esc(day.dayBannerImageUrl)}" alt="${esc(day.dayTitle)}" />` : ''}
+          ${day.coverImageUrl ? `<img src="${esc(day.coverImageUrl)}" alt="" />` : ''}
           <div class="trip-scrim">
-            ${(!day.dayTitle || day.dayTitle === `Day ${day.dayNumber}`)
-              ? `<div style="font-size:12px; opacity:0.9;">Day ${day.dayNumber}</div><div class="trip-title">${esc(formatFullDate(day.date))}</div>`
-              : `<div style="font-size:12px; opacity:0.9;">Day ${day.dayNumber} &middot; ${esc(formatLongDate(day.date))}</div><div class="trip-title">${esc(day.dayTitle)}</div>`}
+            ${formatLocations(day.location)
+              ? `<div style="font-size:12px; opacity:0.9;">Day ${day.dayNumber} &middot; ${esc(formatLongDate(day.date))}</div><div class="trip-title">${esc(formatLocations(day.location))}</div>`
+              : `<div style="font-size:12px; opacity:0.9;">Day ${day.dayNumber}</div><div class="trip-title">${esc(formatFullDate(day.date))}</div>`}
           </div>
           <button id="changeDayImgBtn" class="btn-outline btn-sm" style="position:absolute; top:10px; right:10px; background:rgba(255,255,255,0.92);">
-            ${day.dayBannerImageUrl ? 'Change Image' : 'Add Day Image'}
+            ${day.coverImageUrl ? 'Change Cover Image' : 'Add Cover Image'}
           </button>
         </div>
       </div>
       <div class="card">
         <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
-          <h3 class="plan-title">Shared Group Plan</h3>
+          <h3 class="plan-title">Plan for the day</h3>
           <button id="editDayBtn" class="btn-text edit-day">${icon('edit')}Edit Day</button>
         </div>
-        <div style="font-size:14px;">${day.sharedPlan ? linkifyHtml(day.sharedPlan) : `<span class="muted">No shared plan added yet. Tap 'Edit Day' to add flights, stays, or group highlights.</span>`}</div>
-        ${day.linksAndNotes ? `<div style="margin-top:10px;"><strong style="font-size:12px; color:var(--muted);">Links &amp; Notes</strong><div style="font-size:14px;">${linkifyHtml(day.linksAndNotes)}</div></div>` : ''}
+        ${(() => {
+          const sections = [['Location', formatLocations(day.location)], ['Activities', day.activities], ['Accommodations', day.accommodations], ['Notes', day.notes]].filter((x) => x[1]);
+          return sections.length
+            ? sections.map(([label, value]) => `<div style="margin-top:12px;"><strong style="font-size:12px; color:var(--muted);">${label}</strong><div style="font-size:14px; white-space:pre-wrap; overflow-wrap:anywhere;">${linkifyHtml(value)}</div></div>`).join('')
+            : `<div class="muted" style="font-size:14px;">Nothing planned for this day yet.</div>`;
+        })()}
       </div>` : ''}`;
 }
 
@@ -2119,11 +2230,11 @@ function bindAgendaTab(ws) {
     el.addEventListener('click', () => { state.selectedAgendaDate = el.dataset.date; render(); });
   });
   const days = ws.agendaDays.length ? ws.agendaDays : enumerateDays(ws.summary.startDate, ws.summary.endDate).map((d, i) => ({
-    date: d, dayNumber: i + 1, dayTitle: `Day ${i + 1}`, dayBannerImageUrl: '', sharedPlan: '', personPlans: {}, linksAndNotes: ''
+    date: d, dayNumber: i + 1, location: '', activities: '', accommodations: '', notes: '', coverImageUrl: ''
   }));
   const day = days.find((d) => d.date === state.selectedAgendaDate) || days[0];
-  document.getElementById('changeDayImgBtn')?.addEventListener('click', () => openImageModal(ws, `Day ${day.dayNumber} Hero Image`, day.dayBannerImageUrl, `${ws.summary.destination} ${day.dayTitle}`, async (url) => {
-    await saveAgendaDay(ws, { ...day, dayBannerImageUrl: url });
+  document.getElementById('changeDayImgBtn')?.addEventListener('click', () => openImageModal(ws, `Day ${day.dayNumber} Cover Image`, day.coverImageUrl, '', async (url) => {
+    await saveAgendaDay(ws, { ...day, coverImageUrl: url });
   }));
   document.getElementById('editDayBtn')?.addEventListener('click', () => openEditDayModal(ws, day));
 }
@@ -2321,17 +2432,10 @@ function exifDateFromBuffer(buf) {
   return null;
 }
 
-// Camera date first, then the file's own date (ignored when it is just "now"), then the fallback day.
-async function photoTakenDay(file, fallbackDay) {
-  const exif = await readPhotoTakenDate(file);
-  if (exif) return exif;
-  const lm = file.lastModified;
-  if (lm && Math.abs(Date.now() - lm) > 10 * 60 * 1000) {
-    const d = new Date(lm);
-    const day = plausiblePhotoDay(d.getFullYear(), d.getMonth() + 1, d.getDate());
-    if (day) return day;
-  }
-  return fallbackDay;
+// The day the photo was taken, from the camera date in the file. No date in the file means the photo stays undated:
+// it is never guessed from the upload day or the file's modified time.
+async function photoTakenDay(file) {
+  return (await readPhotoTakenDate(file)) || '';
 }
 
 async function deletePhotos(ws, list) {
@@ -2501,7 +2605,7 @@ function renderSettingsTab(ws) {
 
 function bindSettingsTab(ws) {
   document.getElementById('changeCoverBtn')?.addEventListener('click', () =>
-    openImageModal(ws, 'Trip Cover Photo', ws.summary.coverPhotoUrl, ws.summary.destination || ws.summary.tripName, async (url) => {
+    openImageModal(ws, 'Trip Cover Photo', ws.summary.coverPhotoUrl, '', async (url) => {
       const updatedSummary = { ...ws.summary, coverPhotoUrl: url };
       await saveSettingsAndIndex(ws, updatedSummary, ws.activeCurrencies, ws.fxRateHistory, ws.roster, 'Cover photo updated.');
     })
@@ -2636,24 +2740,6 @@ async function addPersonAndExpand(ws, newPerson) {
       if (ids[ws.summary.expensesTabName] != null) await formatExpensesTab(state.spreadsheetId, ids[ws.summary.expensesTabName], updatedRoster.length);
     } catch (_) {}
 
-    const existingAg = await getValues(state.spreadsheetId, `'${ws.summary.agendaTabName}'!A1:AZ200`);
-    const newHdr = ['Date', 'DayNumber', 'DayTitle', 'DayBannerImageUrl', 'SharedPlan', ...updatedRoster.map((p) => p.displayName), 'LinksAndNotes'];
-    const oldHdr = existingAg[0] || [];
-    const oldLinksIdx = oldHdr.indexOf('LinksAndNotes');
-    const expandedAg = [newHdr];
-    for (let r = 1; r < existingAg.length; r++) {
-      const old = existingAg[r];
-      const row = [dateCell(old[0] || ''), old[1] || String(r), old[2] || `Day ${r}`, old[3] || '', old[4] || ''];
-      updatedRoster.forEach((p) => {
-        const c = oldHdr.indexOf(p.displayName);
-        row.push(c >= 5 && c !== oldLinksIdx ? (old[c] || '') : '');
-      });
-      row.push(oldLinksIdx >= 0 ? (old[oldLinksIdx] || '') : '');
-      expandedAg.push(row);
-    }
-    await clearRange(state.spreadsheetId, `'${ws.summary.agendaTabName}'!A1:AZ200`);
-    await updateValues(state.spreadsheetId, `'${ws.summary.agendaTabName}'!A1`, expandedAg);
-
     state.workspaces[ws.summary.tripId] = await loadWorkspace(ws.summary);
     state.syncStatus = 'synced';
     showToast(`${newPerson.displayName} added to trip & formulas!`);
@@ -2663,19 +2749,32 @@ async function addPersonAndExpand(ws, newPerson) {
   render();
 }
 
+async function batchUpdateValues(spreadsheetId, data) {
+  if (!data.length) return;
+  return apiFetch(`${SHEETS_BASE}/${spreadsheetId}/values:batchUpdate`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ valueInputOption: 'USER_ENTERED', data: data.map((d) => ({ range: d.range, majorDimension: 'ROWS', values: d.values })) })
+  });
+}
+
 async function saveAgendaDay(ws, day) {
   state.syncStatus = 'syncing'; render();
   try {
     const tab = ws.summary.agendaTabName;
-    const rows = await getValues(state.spreadsheetId, `'${tab}'!A1:A200`);
-    const rIdx = rows.findIndex((r) => normalizeDate(r[0]) === day.date);
-    const values = [[
-      dateCell(day.date), String(day.dayNumber), day.dayTitle, day.dayBannerImageUrl || '', day.sharedPlan || '',
-      ...ws.roster.map((p) => day.personPlans?.[p.displayName] || ''),
-      day.linksAndNotes || ''
-    ]];
-    if (rIdx >= 1) await updateValues(state.spreadsheetId, `'${tab}'!A${rIdx + 1}`, values);
-    else await appendValues(state.spreadsheetId, `'${tab}'!A1`, values);
+    const grid = await getValues(state.spreadsheetId, `'${tab}'!A1:AZ400`);
+    let layout = agendaLocate(grid);
+    if (!layout) {
+      await updateValues(state.spreadsheetId, `'${tab}'!A1`, [AGENDA_HEADERS]);
+      layout = { headerRow: 0, headers: AGENDA_HEADERS, cols: Object.fromEntries(AGENDA_FIELDS.map((f, i) => [f, i])) };
+    }
+    let existing = -1;
+    for (let r = layout.headerRow + 1; r < grid.length; r++) {
+      if (agendaParseDate((grid[r] || [])[layout.cols.date ?? 0], ws.summary.startDate) === day.date) { existing = r; break; }
+    }
+    const rowNumber = existing >= 0 ? existing + 1 : Math.max(grid.length, layout.headerRow + 1) + 1;
+    const writes = agendaCellWrites(layout, rowNumber, day, existing < 0);
+    await batchUpdateValues(state.spreadsheetId, writes.map((w) => ({ range: `'${tab}'!${colLetters(w.column)}${w.row}`, values: [[w.value]] })));
     state.workspaces[ws.summary.tripId] = await loadWorkspace(ws.summary);
     state.syncStatus = 'synced';
     showToast(`Saved agenda for ${day.date}.`);
@@ -2836,10 +2935,7 @@ function openCreateTripModal() {
         const settingsGrid = buildSettingsRows(summary, currencies, rates, roster);
         await updateValues(state.spreadsheetId, `'${expTab}'!A1`, buildExpensesTopBlock(tripName, baseCurrency, roster));
         const days = enumerateDays(startDate, endDate);
-        const agRows = [
-          ['Date', 'DayNumber', 'DayTitle', 'DayBannerImageUrl', 'SharedPlan', ...roster.map((p) => p.displayName), 'LinksAndNotes'],
-          ...days.map((d, i) => [dateCell(d), String(i + 1), `Day ${i + 1}`, '', '', ...roster.map(() => ''), ''])
-        ];
+        const agRows = agendaInitialRows(startDate, endDate);
         await updateValues(state.spreadsheetId, `'${agTab}'!A1`, agRows);
         await updateValues(state.spreadsheetId, `'${phTab}'!A1:H1`, [['PhotoID', 'UploadedAt', 'UploadedBy', 'DayDate', 'Caption', 'DriveFileId', 'ImageUrl', 'MimeType']]);
         await appendValues(state.spreadsheetId, "'Trips_Index'!A:L", [[
@@ -3030,9 +3126,10 @@ function openExpenseModal(ws, existing, prefill) {
 function openEditDayModal(ws, day) {
   showModal(`
     <h3>Edit Day ${day.dayNumber} (${formatShortDate(day.date)})</h3>
-    <div class="field"><label>Day Title</label><input id="edTitle" value="${esc(day.dayTitle)}" /></div>
-    <div class="field"><label>Shared Group Plan</label><textarea id="edShared" rows="3">${esc(day.sharedPlan)}</textarea></div>
-    <div class="field"><label>Links &amp; Notes</label><textarea id="edLinks" rows="2">${esc(day.linksAndNotes)}</textarea></div>
+    <div class="field"><label>Location</label><input id="edLocation" value="${esc(day.location)}" /><div class="muted" style="font-size:12px; margin-top:4px;">Several places? Separate them with / or commas.</div></div>
+    <div class="field"><label>Activities</label><textarea id="edActivities" rows="3">${esc(day.activities)}</textarea></div>
+    <div class="field"><label>Accommodations</label><textarea id="edStay" rows="2">${esc(day.accommodations)}</textarea></div>
+    <div class="field"><label>Notes</label><textarea id="edNotes" rows="2">${esc(day.notes)}</textarea></div>
     <div class="row-2">
       <button class="btn-outline" id="edCancel">Cancel</button>
       <button class="btn-primary" id="edSave">Save to Sheet</button>
@@ -3041,9 +3138,10 @@ function openEditDayModal(ws, day) {
     document.getElementById('edSave').addEventListener('click', () => {
       const updated = {
         ...day,
-        dayTitle: document.getElementById('edTitle').value.trim(),
-        sharedPlan: document.getElementById('edShared').value.trim(),
-        linksAndNotes: document.getElementById('edLinks').value.trim()
+        location: document.getElementById('edLocation').value.trim(),
+        activities: document.getElementById('edActivities').value.trim(),
+        accommodations: document.getElementById('edStay').value.trim(),
+        notes: document.getElementById('edNotes').value.trim()
       };
       closeModal(); saveAgendaDay(ws, updated);
     });
@@ -3055,7 +3153,7 @@ function openImageModal(ws, title, initialUrl, defaultQuery, onConfirm) {
     <h3>${esc(title)}</h3>
     <div class="field"><label>Image URL</label><input id="imgUrlIn" value="${esc(initialUrl)}" placeholder="https://..." /></div>
     <div class="row-2" style="margin-bottom:10px;">
-      <a class="btn-outline" style="text-align:center; text-decoration:none;" target="_blank" rel="noopener noreferrer" href="https://www.google.com/search?tbm=isch&q=${encodeURIComponent(defaultQuery || 'travel')}">Search Google Images</a>
+      <a class="btn-outline" style="text-align:center; text-decoration:none;" target="_blank" rel="noopener noreferrer" href="${defaultQuery ? `https://www.google.com/search?tbm=isch&q=${encodeURIComponent(defaultQuery)}` : 'https://www.google.com/imghp?hl=en'}">Search Google Images</a>
       <button type="button" class="btn-outline" id="imgUpBtn">Upload Photo</button>
       <input type="file" id="imgUpIn" accept="image/jpeg,image/png,image/webp,image/heic,image/heif" class="hidden" />
     </div>
@@ -3089,20 +3187,34 @@ function openImageModal(ws, title, initialUrl, defaultQuery, onConfirm) {
       } catch (e) { showToast(e.message); }
     });
     document.getElementById('imgCancel').addEventListener('click', closeModal);
-    document.getElementById('imgSave').addEventListener('click', () => { const u = inp.value.trim(); closeModal(); onConfirm(u); });
+    document.getElementById('imgSave').addEventListener('click', async () => {
+      let u = inp.value.trim();
+      const btn = document.getElementById('imgSave');
+      // A picture from the web is copied into the trip's Drive folder when the site allows it, so the link keeps working.
+      if (/^https?:\/\//i.test(u) && !/drive\.google\.com|googleusercontent\.com/i.test(u)) {
+        btn.disabled = true; btn.textContent = 'Saving...';
+        try {
+          const ctl = new AbortController(); const timer = setTimeout(() => ctl.abort(), 9000);
+          const r = await fetch(u, { signal: ctl.signal }); clearTimeout(timer);
+          const blob = r.ok ? await r.blob() : null;
+          if (blob && blob.type.startsWith('image/') && blob.size < 15000000) {
+            const ext = blob.type.includes('png') ? 'png' : blob.type.includes('webp') ? 'webp' : 'jpg';
+            const up = await uploadToTripOrPersonalFolder(ws.summary.driveFolderId, ws.summary.tripName, `cover_${Date.now()}.${ext}`, blob.type, blob);
+            u = up.imageUrl;
+          }
+        } catch (_) { /* the site doesn't allow copying: keep the original link */ }
+      }
+      closeModal(); onConfirm(u);
+    });
   });
 }
 
-// Uploads straight away: no caption, no day picker. The photo goes under the day it was taken (camera date),
-// and if that can't be read, under today when that is a trip day, else the first trip day.
+// Uploads straight away: no caption, no day picker. The photo goes under the day it was taken (camera date);
+// a photo with no date in the file is filed as Undated.
 async function uploadTripPhoto(ws, file) {
-  const days = enumerateDays(ws.summary.startDate, ws.summary.endDate);
-  const today = todayIso();
-  const fallbackDay = days.includes(today) ? today : (days[0] || ws.summary.startDate);
   state.syncStatus = 'syncing'; render();
   try {
-    // File the photo under the day it was taken, not the day it was uploaded.
-    const dayDate = await photoTakenDay(file, fallbackDay);
+    const dayDate = await photoTakenDay(file);
     const { fileId, imageUrl } = await uploadToTripOrPersonalFolder(ws.summary.driveFolderId, ws.summary.tripName, file.name, file.type || 'image/jpeg', file);
     const photo = {
       photoId: uuid().slice(0, 8), uploadedAt: new Date().toISOString(),

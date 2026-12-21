@@ -835,3 +835,5 @@ input.switch:focus-visible { outline: 2px solid var(--sky); outline-offset: 2px;
 .pv-confirm { display: flex; align-items: center; justify-content: center; gap: 10px; flex-wrap: wrap; }
 .pv-pill { border: 0; border-radius: 999px; padding: 8px 16px; background: rgba(255,255,255,0.18); color: #fff; font-weight: 600; cursor: pointer; }
 .pv-pill-danger { background: #C0392B; }
+
+.overview-text { min-width: 0; overflow-wrap: normal; word-break: normal; hyphens: manual; }

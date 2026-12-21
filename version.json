@@ -3,5 +3,5 @@
   "versionName": "1.0.16",
   "pwaVersion": "1.0.16",
   "apkUrl": "https://donaldmfriend.github.io/qmat-trips-site/QMAT-Trips.apk",
-  "releaseNotes": "Select photos to save, delete or move to another day, see who added a photo and when, and new photos are filed under the day they were taken."
+  "releaseNotes": "Itinerary now follows your sheet: the Agenda tab has Location, Activities, Accommodations and Notes columns, and days added or edited in the sheet change the trip's days in the app. Each day shows all four. The overview lists place names (a & b, or a, b, & c) and uses the day's cover image as its tile. \"Hero image\" is now \"Cover image\". Picking from Google Images has a Use This Image button at the top and saves a copy to your trip's Drive folder; searches start empty. Photos with no date in the file are shown as Undated instead of guessing."
 }
