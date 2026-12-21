@@ -1,6 +1,6 @@
 // QMAT Trips — iPhone / Web PWA sharing the exact QMAT Trips Google Sheets & Drive schema
 
-const APP_VERSION = '1.0.16';
+const APP_VERSION = '1.1.0';
 const WEB_CLIENT_ID = '501018021150-m3g9dmh9nr98buj9muq4ao7aru89jto9.apps.googleusercontent.com';
 const SCOPES = [
   'https://www.googleapis.com/auth/spreadsheets',
@@ -1684,6 +1684,8 @@ const ICONS = {
   addphoto: 'M3 4V1h2v3h3v2H5v3H3V6H0V4h3zm3 6V7h3V4h7l1.83 2H21c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H5c-1.1 0-2-.9-2-2V10h3zm7 9c2.76 0 5-2.24 5-5s-2.24-5-5-5-5 2.24-5 5 2.24 5 5 5zm-3.2-5c0 1.77 1.43 3.2 3.2 3.2s3.2-1.43 3.2-3.2-1.43-3.2-3.2-3.2-3.2 1.43-3.2 3.2z',
   edit: 'M3 17.25V21h3.75L17.81 9.94l-3.75-3.75L3 17.25zM20.71 7.04c.39-.39.39-1.02 0-1.41l-2.34-2.34c-.39-.39-1.02-.39-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83z',
   trash: 'M6 19c0 1.1.9 2 2 2h8c1.1 0 2-.9 2-2V7H6v12zM19 4h-3.5l-1-1h-5l-1 1H5v2h14V4z',
+  share: 'M18 16.08c-.76 0-1.44.3-1.96.77L8.91 12.7c.05-.23.09-.46.09-.7s-.04-.47-.09-.7l7.05-4.11c.54.5 1.25.81 2.04.81 1.66 0 3-1.34 3-3s-1.34-3-3-3-3 1.34-3 3c0 .24.04.47.09.7L8.04 9.81C7.5 9.31 6.79 9 6 9c-1.66 0-3 1.34-3 3s1.34 3 3 3c.79 0 1.5-.31 2.04-.81l7.12 4.16c-.05.21-.08.43-.08.65 0 1.61 1.31 2.92 2.92 2.92s2.92-1.31 2.92-2.92-1.31-2.92-2.92-2.92z',
+  filter: 'M10 18h4v-2h-4v2zM3 6v2h18V6H3zm3 7h12v-2H6v2z',
   info: 'M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm1 15h-2v-6h2v6zm0-8h-2V7h2v2z',
   checkcircle: 'M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-2 15l-5-5 1.41-1.41L10 14.17l7.59-7.59L19 8l-9 9z',
   settings: 'M19.14 12.94c.04-.3.06-.61.06-.94 0-.32-.02-.64-.07-.94l2.03-1.58c.18-.14.23-.41.12-.61l-1.92-3.32c-.12-.22-.37-.29-.59-.22l-2.39.96c-.5-.38-1.03-.7-1.62-.94l-.36-2.54c-.04-.24-.24-.41-.48-.41h-3.84c-.24 0-.43.17-.47.41l-.36 2.54c-.59.24-1.13.57-1.62.94l-2.39-.96c-.22-.08-.47 0-.59.22L2.74 8.87c-.12.21-.08.47.12.61l2.03 1.58c-.05.3-.09.63-.09.94s.02.64.07.94l-2.03 1.58c-.18.14-.23.41-.12.61l1.92 3.32c.12.22.37.29.59.22l2.39-.96c.5.38 1.03.7 1.62.94l.36 2.54c.05.24.24.41.48.41h3.84c.24 0 .44-.17.47-.41l.36-2.54c.59-.24 1.13-.56 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32c.12-.22.07-.47-.12-.61l-2.01-1.58zM12 15.6c-1.98 0-3.6-1.62-3.6-3.6s1.62-3.6 3.6-3.6 3.6 1.62 3.6 3.6-1.62 3.6-3.6 3.6z',
@@ -2241,8 +2243,59 @@ function bindAgendaTab(ws) {
 
 // --- Tab C: Photos ---
 // A Google-Photos-style album: newest day first, square tiles, tap to open, swipe between photos.
+// Optional narrowing of the gallery by who added a photo and by day. Empty means "show everything", which is the default.
+function photoUploader(p) { return String(p.uploadedBy || '').trim() || 'Unknown'; }
+function photoFilterFor(ws) {
+  const f = state.photoFilter && state.photoFilter.tripId === state.activeTripId ? state.photoFilter : null;
+  const ups = new Set(ws.photos.map(photoUploader));
+  const days = new Set(ws.photos.map((p) => p.dayDate || ''));
+  // Choices that no longer exist (for example after deleting someone's only photo) are dropped.
+  return {
+    tripId: state.activeTripId,
+    uploaders: new Set([...(f ? f.uploaders : [])].filter((u) => ups.has(u))),
+    days: new Set([...(f ? f.days : [])].filter((d) => days.has(d)))
+  };
+}
+function photoFilterCount(f) { return (f.uploaders.size ? 1 : 0) + (f.days.size ? 1 : 0); }
+function applyPhotoFilter(ws, list) {
+  const f = photoFilterFor(ws);
+  return list.filter((p) => (!f.uploaders.size || f.uploaders.has(photoUploader(p))) && (!f.days.size || f.days.has(p.dayDate || '')));
+}
+function photoFilterOptions(ws) {
+  const uploaders = [...new Set(ws.photos.map(photoUploader))].sort((a, b) => a.toLowerCase().localeCompare(b.toLowerCase()));
+  const all = [...new Set(ws.photos.map((p) => p.dayDate || ''))];
+  const days = all.filter(Boolean).sort().reverse().concat(all.filter((d) => !d));
+  return { uploaders, days };
+}
+function photoFilterHasChoices(ws) { const o = photoFilterOptions(ws); return o.uploaders.length > 1 || o.days.length > 1; }
+function setPhotoFilter(f) { state.photoFilter = f; state.photoSel = null; }
+function openPhotoFilterModal() {
+  const ws = viewWs(state.activeTripId);
+  const f = photoFilterFor(ws);
+  const o = photoFilterOptions(ws);
+  const shown = applyPhotoFilter(ws, ws.photos).length;
+  const chips = (items, group, active, label) => `<div class="chips-wrap">${items.map((v) => `<button class="chip ${active.has(v) ? 'active' : 'outline'} pf-chip" data-group="${group}" data-v="${esc(v)}" aria-pressed="${active.has(v)}">${active.has(v) ? '&#10003; ' : ''}${esc(label(v))}</button>`).join('')}</div>`;
+  showModal(`
+    <h3>Filter photos</h3>
+    ${o.uploaders.length > 1 ? `<div class="field"><label>Added by</label>${chips(o.uploaders, 'up', f.uploaders, (v) => v)}</div>` : ''}
+    ${o.days.length > 1 ? `<div class="field"><label>Day</label>${chips(o.days, 'day', f.days, (v) => (v ? formatLongDate(v) : 'Undated'))}</div>` : ''}
+    <div class="row-2">
+      <button class="btn-outline" id="pfClear" ${photoFilterCount(f) ? '' : 'disabled'}>Clear</button>
+      <button class="btn-primary" id="pfDone">${shown === 1 ? 'Show 1 photo' : `Show ${shown} photos`}</button>
+    </div>`, () => {
+    document.querySelectorAll('.pf-chip').forEach((b) => b.addEventListener('click', () => {
+      const next = { tripId: f.tripId, uploaders: new Set(f.uploaders), days: new Set(f.days) };
+      const set = b.dataset.group === 'up' ? next.uploaders : next.days;
+      if (set.has(b.dataset.v)) set.delete(b.dataset.v); else set.add(b.dataset.v);
+      setPhotoFilter(next); render(); openPhotoFilterModal();
+    }));
+    document.getElementById('pfClear').addEventListener('click', () => { setPhotoFilter({ tripId: f.tripId, uploaders: new Set(), days: new Set() }); render(); openPhotoFilterModal(); });
+    document.getElementById('pfDone').addEventListener('click', closeModal);
+  });
+}
+
 function sortedPhotos(ws) {
-  return [...ws.photos].sort((a, b) => (b.dayDate || '').localeCompare(a.dayDate || '') || String(b.uploadedAt || '').localeCompare(String(a.uploadedAt || '')));
+  return applyPhotoFilter(ws, [...ws.photos]).sort((a, b) => (b.dayDate || '').localeCompare(a.dayDate || '') || String(b.uploadedAt || '').localeCompare(String(a.uploadedAt || '')));
 }
 
 function renderPhotosTab(ws) {
@@ -2254,8 +2307,9 @@ function renderPhotosTab(ws) {
   });
   return `
     <div id="photoRoot" class="${state.photoSel ? 'selecting' : ''}">
-    ${photos.length === 0 ? `<div class="empty"><div class="empty-icon">${icon('photo')}</div><h3>No photos yet</h3><p>Add photos to share them with the group.</p></div>` : `
-      <div class="photo-toolbar"><span class="muted" style="font-size:13px;">Touch and hold a photo to select</span><button class="btn-text" id="photoSelectBtn">Select</button></div>
+    ${ws.photos.length === 0 ? `<div class="empty"><div class="empty-icon">${icon('photo')}</div><h3>No photos yet</h3><p>Add photos to share them with the group.</p></div>` : `
+      <div class="photo-toolbar"><span class="muted" style="font-size:13px;">Touch and hold a photo to select</span><span class="photo-tools">${photoFilterHasChoices(ws) ? `<button class="btn-text pf-btn" id="photoFilterBtn">${icon('filter')}<span>${photoFilterCount(photoFilterFor(ws)) ? `Filter &middot; ${photoFilterCount(photoFilterFor(ws))}` : 'Filter'}</span></button>` : ''}<button class="btn-text" id="photoSelectBtn">Select</button></span></div>
+      ${photos.length === 0 ? `<div class="empty"><h3>No photos match this filter</h3><button class="btn-outline" id="photoClearFilter">Clear filter</button></div>` : ''}
       ${groups.map((g) => `
       <div class="date-head photo-day"><span>${esc(g.date ? formatFullDate(g.date) : 'Undated')}</span><button class="btn-text sel-day" data-date="${esc(g.date)}">Select day</button></div>
       <div class="photo-grid">
@@ -2264,6 +2318,7 @@ function renderPhotosTab(ws) {
     <div class="photo-selbar" id="photoSelBar">
       <button class="btn-text" id="selCancel">Cancel</button>
       <span id="selCount" class="sel-count"></span>
+      <button class="sel-act" id="selShare" aria-label="Share">${icon('share')}<span>Share</span></button>
       <button class="sel-act" id="selSave" aria-label="Save to phone">${icon('download')}<span>Save</span></button>
       <button class="sel-act" id="selDay" aria-label="Change day">${icon('calendar')}<span>Day</span></button>
       <button class="sel-act sel-danger" id="selDelete" aria-label="Delete">${icon('trash')}<span>Delete</span></button>
@@ -2300,7 +2355,7 @@ function bindPhotosTab(ws) {
     const n = sel ? sel.size : 0;
     const c = document.getElementById('selCount');
     if (c) c.textContent = n ? `${n} selected` : 'Select photos';
-    ['selSave', 'selDay', 'selDelete'].forEach((id) => { const b = document.getElementById(id); if (b) b.disabled = n === 0; });
+    ['selShare', 'selSave', 'selDay', 'selDelete'].forEach((id) => { const b = document.getElementById(id); if (b) b.disabled = n === 0; });
   };
   const toggle = (pid) => {
     if (!state.photoSel) state.photoSel = new Set();
@@ -2311,6 +2366,8 @@ function bindPhotosTab(ws) {
   const leave = () => { state.photoSel = null; paint(); };
 
   document.getElementById('photoSelectBtn')?.addEventListener('click', () => { state.photoSel = new Set(); paint(); });
+  document.getElementById('photoFilterBtn')?.addEventListener('click', openPhotoFilterModal);
+  document.getElementById('photoClearFilter')?.addEventListener('click', () => { setPhotoFilter({ tripId: state.activeTripId, uploaders: new Set(), days: new Set() }); render(); });
   document.getElementById('selCancel')?.addEventListener('click', leave);
   document.querySelectorAll('.sel-day').forEach((btn) => btn.addEventListener('click', () => {
     if (!state.photoSel) state.photoSel = new Set();
@@ -2341,10 +2398,11 @@ function bindPhotosTab(ws) {
       if (held) { held = false; return; }
       if (state.photoSel) { toggle(el.dataset.pid); return; }
       const idx = ordered.findIndex((x) => x.photoId === el.dataset.pid);
-      if (idx >= 0) openPhotoViewerModal(ordered, idx, { onDelete: (p) => deletePhotos(ws, [p]) });
+      if (idx >= 0) openPhotoViewerModal(ordered, idx, { onDelete: (p) => deletePhotos(ws, [p]), onShare: (p) => sharePhotos([p]) });
     });
   });
 
+  document.getElementById('selShare')?.addEventListener('click', () => { const list = picked(); leave(); if (list.length) sharePhotos(list); });
   document.getElementById('selSave')?.addEventListener('click', () => { const list = picked(); leave(); if (list.length) savePhotosToDevice(list); });
   document.getElementById('selDelete')?.addEventListener('click', () => {
     const list = picked(); if (!list.length) return;
@@ -2502,18 +2560,22 @@ async function fetchPhotoBlob(p) {
   return r2.blob();
 }
 
+async function buildPhotoFiles(list) {
+  const files = [];
+  for (const p of list) {
+    const blob = await fetchPhotoBlob(p);
+    const type = blob.type && blob.type.startsWith('image/') ? blob.type : (p.mimeType || 'image/jpeg');
+    const ext = type.includes('png') ? 'png' : type.includes('webp') ? 'webp' : type.includes('heic') ? 'heic' : 'jpg';
+    files.push(new File([blob], `QMAT_${p.dayDate || 'photo'}_${p.photoId}.${ext}`, { type }));
+  }
+  return files;
+}
+
 // Gets the photos first, then asks for one tap on Save so the phone's share sheet is allowed to open.
 async function savePhotosToDevice(list) {
   showToast(list.length === 1 ? 'Getting photo...' : `Getting ${list.length} photos...`);
-  const files = [];
-  try {
-    for (const p of list) {
-      const blob = await fetchPhotoBlob(p);
-      const type = blob.type && blob.type.startsWith('image/') ? blob.type : (p.mimeType || 'image/jpeg');
-      const ext = type.includes('png') ? 'png' : type.includes('webp') ? 'webp' : type.includes('heic') ? 'heic' : 'jpg';
-      files.push(new File([blob], `QMAT_${p.dayDate || 'photo'}_${p.photoId}.${ext}`, { type }));
-    }
-  } catch (e) { showToast(e.message || 'Could not get the photos.'); return; }
+  let files;
+  try { files = await buildPhotoFiles(list); } catch (e) { showToast(e.message || 'Could not get the photos.'); return; }
   const canShare = !!(navigator.canShare && navigator.canShare({ files }));
   const n = files.length;
   showModal(`
@@ -2527,6 +2589,27 @@ async function savePhotosToDevice(list) {
         else files.forEach((f) => { const a = document.createElement('a'); a.href = URL.createObjectURL(f); a.download = f.name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); });
         closeModal();
       } catch (e) { if (e && e.name !== 'AbortError') showToast('Could not save the photos.'); else closeModal(); }
+    });
+  });
+}
+
+// Opens the phone's own share sheet so photos can go to people or other apps. The photos are fetched first, then one tap on
+// Share opens the sheet (phones only allow the sheet to open straight after a tap).
+async function sharePhotos(list) {
+  if (!navigator.share) { showToast('Sharing is not available in this browser. Use Save instead.'); return; }
+  showToast(list.length === 1 ? 'Getting photo...' : `Getting ${list.length} photos...`);
+  let files;
+  try { files = await buildPhotoFiles(list); } catch (e) { showToast(e.message || 'Could not get the photos.'); return; }
+  if (navigator.canShare && !navigator.canShare({ files })) { showToast('This browser cannot share these photos. Use Save instead.'); return; }
+  const n = files.length;
+  showModal(`
+    <h3>${n === 1 ? '1 photo is' : `${n} photos are`} ready to share</h3>
+    <p class="muted" style="margin:0 0 14px;">Tap Share to pick who or which app to send ${n === 1 ? 'it' : 'them'} to.</p>
+    <div class="row-2"><button class="btn-outline" id="shCancel">Cancel</button><button class="btn-primary" id="shGo">Share</button></div>`, () => {
+    document.getElementById('shCancel').addEventListener('click', closeModal);
+    document.getElementById('shGo').addEventListener('click', async () => {
+      try { await navigator.share({ files }); closeModal(); }
+      catch (e) { if (e && e.name !== 'AbortError') showToast('Could not share the photos.'); else closeModal(); }
     });
   });
 }
@@ -3331,6 +3414,7 @@ function openPhotoViewerModal(photos, startIndex, opts = {}) {
         <div class="pv-count" id="pvCount"></div>
         <div class="pv-actions">
           <button class="pv-btn" id="pvInfo" aria-label="Photo details">${icon('info')}</button>
+          ${opts.onShare ? `<button class="pv-btn" id="pvShare" aria-label="Share photo">${icon('share')}</button>` : ''}
           <a class="pv-btn" id="pvDownload" href="#" target="_blank" rel="noopener noreferrer" download aria-label="Download photo">${icon('download')}</a>
           ${opts.onDelete ? `<button class="pv-btn" id="pvDelete" aria-label="Delete photo">${icon('trash')}</button>` : ''}
         </div>
@@ -3361,6 +3445,7 @@ function openPhotoViewerModal(photos, startIndex, opts = {}) {
     document.getElementById('pvCount').textContent = `${current + 1} of ${photos.length}`;
     document.getElementById('pvDownload').href = dlUrl(p);
     const meta = document.getElementById('pvMeta');
+    meta.className = 'pv-meta' + (showInfo && !confirming ? ' pv-meta-info' : '');
     if (confirming) {
       meta.innerHTML = `<div class="pv-confirm"><span>Delete this photo for everyone on the trip?</span><button class="pv-pill" id="pvKeep">Keep</button><button class="pv-pill pv-pill-danger" id="pvDoDelete">Delete</button></div>`;
       document.getElementById('pvKeep').addEventListener('click', () => { confirming = false; update(); });
@@ -3372,6 +3457,7 @@ function openPhotoViewerModal(photos, startIndex, opts = {}) {
         <div><span>Added by</span><b>${esc(p.uploadedBy || 'Unknown')}</b></div>
         ${addedTxt ? `<div><span>Added</span><b>${esc(addedTxt)}</b></div>` : ''}
         <div><span>Day</span><b>${esc(p.dayDate ? formatFullDate(p.dayDate) : 'Undated')}</b></div>
+        <div><span>Type</span><b>${esc(((p.mimeType || '').split('/')[1] || 'photo').toUpperCase())}</b></div>
       </div>`;
     } else {
       meta.textContent = [p.uploadedBy ? `By ${p.uploadedBy}` : '', p.dayDate ? formatShortDate(p.dayDate) : ''].filter(Boolean).join(' · ');
@@ -3392,6 +3478,7 @@ function openPhotoViewerModal(photos, startIndex, opts = {}) {
   document.getElementById('pvClose').addEventListener('click', close);
   document.getElementById('pvInfo').addEventListener('click', () => { showInfo = !showInfo; confirming = false; update(); });
   document.getElementById('pvDelete')?.addEventListener('click', () => { confirming = true; update(); });
+  document.getElementById('pvShare')?.addEventListener('click', () => { const ph = photos[current]; close(); opts.onShare(ph); });
   let ticking = false;
   track.addEventListener('scroll', () => {
     if (ticking) return;
