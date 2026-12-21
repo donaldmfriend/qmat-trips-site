@@ -1,7 +1,7 @@
 {
-  "versionCode": 15,
-  "versionName": "1.0.15",
-  "pwaVersion": "1.0.15",
+  "versionCode": 16,
+  "versionName": "1.0.16",
+  "pwaVersion": "1.0.16",
   "apkUrl": "https://donaldmfriend.github.io/qmat-trips-site/QMAT-Trips.apk",
   "releaseNotes": "Select photos to save, delete or move to another day, see who added a photo and when, and new photos are filed under the day they were taken."
 }
