@@ -3428,7 +3428,7 @@ async function checkForWebUpdates(manual = false) {
       showModal(`
         <h3>Update available</h3>
         <div style="color:var(--cobalt); font-weight:700; margin-bottom:8px;">QMAT Trips &middot; v${esc(remoteVer)}</div>
-        <p class="muted">${esc(info.releaseNotes || 'Improvements and bug fixes.')}</p>
+        <p class="muted" style="white-space:pre-line">${esc(info.releaseNotes || 'Improvements and bug fixes.')}</p>
         <p class="muted">Your trips and settings will be preserved.</p>
         <div class="row-2">
           <button class="btn-outline" id="webUpdLater">Remind me later</button>
