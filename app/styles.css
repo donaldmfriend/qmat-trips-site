@@ -803,3 +803,35 @@ input.switch:focus-visible { outline: 2px solid var(--sky); outline-offset: 2px;
 .roster-row { align-items: center; gap: 8px; }
 .roster-row select { max-width: 120px; font-size: 13px; padding: 6px 8px; border-radius: 10px; border: 1px solid var(--border, #DCE3EF); background: #fff; color: inherit; }
 .roster-row .btn-text { color: var(--muted, #5B6678); }
+
+/* ---------- Photo selection ---------- */
+.photo-toolbar { display: flex; align-items: center; justify-content: space-between; margin: 4px 0 0; }
+.photo-day { display: flex; align-items: center; justify-content: space-between; }
+.photo-day .sel-day { display: none; font-size: 13px; }
+#photoRoot.selecting .photo-day .sel-day { display: inline-block; }
+#photoRoot.selecting .photo-toolbar { display: none; }
+.photo-tile { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; touch-action: manipulation; }
+.photo-tile img { transition: transform .12s ease; -webkit-user-drag: none; }
+.photo-tile .sel-badge { display: none; position: absolute; top: 6px; left: 6px; width: 24px; height: 24px; color: #fff; border-radius: 50%; background: rgba(0,0,0,0.28); border: 2px solid #fff; box-sizing: border-box; }
+.photo-tile .sel-badge svg { width: 100%; height: 100%; opacity: 0; }
+#photoRoot.selecting .photo-tile .sel-badge { display: block; }
+.photo-tile.picked img { transform: scale(0.86); }
+.photo-tile.picked .sel-badge { background: var(--cobalt, #1F5FD6); border-color: var(--cobalt, #1F5FD6); }
+.photo-tile.picked .sel-badge svg { opacity: 1; }
+.photo-selbar { display: none; position: fixed; left: 0; right: 0; top: 0; z-index: 40; align-items: center; gap: 4px; padding: calc(8px + env(safe-area-inset-top)) 10px 8px; background: #fff; box-shadow: 0 2px 10px rgba(11,27,43,0.18); }
+#photoRoot.selecting .photo-selbar { display: flex; }
+#photoRoot.selecting .fab { display: none; }
+.sel-count { flex: 1; text-align: center; font-weight: 600; font-size: 15px; }
+.sel-act { display: inline-flex; flex-direction: column; align-items: center; gap: 2px; border: 0; background: none; color: var(--ink, #0B1B2B); font-size: 11px; padding: 4px 8px; cursor: pointer; }
+.sel-act svg { width: 22px; height: 22px; fill: currentColor; }
+.sel-act:disabled { opacity: 0.35; }
+.sel-act.sel-danger { color: #C0392B; }
+.btn-primary.danger { background: #C0392B; }
+.pv-actions { display: inline-flex; gap: 8px; }
+.pv-info { display: grid; gap: 6px; text-align: left; max-width: 360px; margin: 0 auto; }
+.pv-info div { display: flex; gap: 12px; }
+.pv-info span { width: 76px; color: rgba(255,255,255,0.6); }
+.pv-info b { font-weight: 600; color: #fff; }
+.pv-confirm { display: flex; align-items: center; justify-content: center; gap: 10px; flex-wrap: wrap; }
+.pv-pill { border: 0; border-radius: 999px; padding: 8px 16px; background: rgba(255,255,255,0.18); color: #fff; font-weight: 600; cursor: pointer; }
+.pv-pill-danger { background: #C0392B; }

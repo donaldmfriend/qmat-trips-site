@@ -1,6 +1,6 @@
 // QMAT Trips — iPhone / Web PWA sharing the exact QMAT Trips Google Sheets & Drive schema
 
-const APP_VERSION = '1.0.14';
+const APP_VERSION = '1.0.15';
 const WEB_CLIENT_ID = '501018021150-m3g9dmh9nr98buj9muq4ao7aru89jto9.apps.googleusercontent.com';
 const SCOPES = [
   'https://www.googleapis.com/auth/spreadsheets',
@@ -1575,6 +1575,9 @@ const ICONS = {
   cloudoff: 'M19.35 10.04C18.67 6.59 15.64 4 12 4c-1.48 0-2.85.43-4.01 1.17l1.46 1.46C10.21 6.23 11.08 6 12 6c3.04 0 5.5 2.46 5.5 5.5v.5H19c1.66 0 3 1.34 3 3 0 1.13-.64 2.11-1.56 2.62l1.45 1.45C23.16 18.16 24 16.68 24 15c0-2.64-2.05-4.78-4.65-4.96zM3 5.27l2.75 2.74C2.56 8.15 0 10.77 0 14c0 3.31 2.69 6 6 6h11.73l2 2L21 20.73 4.27 4 3 5.27zM7.73 10l8 8H6c-2.21 0-4-1.79-4-4s1.79-4 4-4h1.73z',
   addphoto: 'M3 4V1h2v3h3v2H5v3H3V6H0V4h3zm3 6V7h3V4h7l1.83 2H21c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H5c-1.1 0-2-.9-2-2V10h3zm7 9c2.76 0 5-2.24 5-5s-2.24-5-5-5-5 2.24-5 5 2.24 5 5 5zm-3.2-5c0 1.77 1.43 3.2 3.2 3.2s3.2-1.43 3.2-3.2-1.43-3.2-3.2-3.2-3.2 1.43-3.2 3.2z',
   edit: 'M3 17.25V21h3.75L17.81 9.94l-3.75-3.75L3 17.25zM20.71 7.04c.39-.39.39-1.02 0-1.41l-2.34-2.34c-.39-.39-1.02-.39-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83z',
+  trash: 'M6 19c0 1.1.9 2 2 2h8c1.1 0 2-.9 2-2V7H6v12zM19 4h-3.5l-1-1h-5l-1 1H5v2h14V4z',
+  info: 'M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm1 15h-2v-6h2v6zm0-8h-2V7h2v2z',
+  checkcircle: 'M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-2 15l-5-5 1.41-1.41L10 14.17l7.59-7.59L19 8l-9 9z',
   settings: 'M19.14 12.94c.04-.3.06-.61.06-.94 0-.32-.02-.64-.07-.94l2.03-1.58c.18-.14.23-.41.12-.61l-1.92-3.32c-.12-.22-.37-.29-.59-.22l-2.39.96c-.5-.38-1.03-.7-1.62-.94l-.36-2.54c-.04-.24-.24-.41-.48-.41h-3.84c-.24 0-.43.17-.47.41l-.36 2.54c-.59.24-1.13.57-1.62.94l-2.39-.96c-.22-.08-.47 0-.59.22L2.74 8.87c-.12.21-.08.47.12.61l2.03 1.58c-.05.3-.09.63-.09.94s.02.64.07.94l-2.03 1.58c-.18.14-.23.41-.12.61l1.92 3.32c.12.22.37.29.59.22l2.39-.96c.5.38 1.03.7 1.62.94l.36 2.54c.05.24.24.41.48.41h3.84c.24 0 .44-.17.47-.41l.36-2.54c.59-.24 1.13-.56 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32c.12-.22.07-.47-.12-.61l-2.01-1.58zM12 15.6c-1.98 0-3.6-1.62-3.6-3.6s1.62-3.6 3.6-3.6 3.6 1.62 3.6 3.6-1.62 3.6-3.6 3.6z',
 };
 function icon(name) {
@@ -2139,13 +2142,24 @@ function renderPhotosTab(ws) {
     if (last && last.date === p.dayDate) last.items.push(p); else groups.push({ date: p.dayDate, items: [p] });
   });
   return `
-    ${photos.length === 0 ? `<div class="empty"><div class="empty-icon">${icon('photo')}</div><h3>No photos yet</h3><p>Add photos to share them with the group.</p></div>` : groups.map((g) => `
-      <div class="date-head photo-day">${esc(g.date ? formatFullDate(g.date) : 'Undated')}</div>
+    <div id="photoRoot" class="${state.photoSel ? 'selecting' : ''}">
+    ${photos.length === 0 ? `<div class="empty"><div class="empty-icon">${icon('photo')}</div><h3>No photos yet</h3><p>Add photos to share them with the group.</p></div>` : `
+      <div class="photo-toolbar"><span class="muted" style="font-size:13px;">Touch and hold a photo to select</span><button class="btn-text" id="photoSelectBtn">Select</button></div>
+      ${groups.map((g) => `
+      <div class="date-head photo-day"><span>${esc(g.date ? formatFullDate(g.date) : 'Undated')}</span><button class="btn-text sel-day" data-date="${esc(g.date)}">Select day</button></div>
       <div class="photo-grid">
-        ${g.items.map((p) => `<div class="photo-tile" data-pid="${esc(p.photoId)}"><img src="${esc(p.imageUrl)}" alt="Trip photo" loading="lazy" /></div>`).join('')}
-      </div>`).join('')}
+        ${g.items.map((p) => `<div class="photo-tile" data-pid="${esc(p.photoId)}"><img src="${esc(p.imageUrl)}" alt="Trip photo" loading="lazy" draggable="false" /><span class="sel-badge">${icon('checkcircle')}</span></div>`).join('')}
+      </div>`).join('')}`}
+    <div class="photo-selbar" id="photoSelBar">
+      <button class="btn-text" id="selCancel">Cancel</button>
+      <span id="selCount" class="sel-count"></span>
+      <button class="sel-act" id="selSave" aria-label="Save to phone">${icon('download')}<span>Save</span></button>
+      <button class="sel-act" id="selDay" aria-label="Change day">${icon('calendar')}<span>Day</span></button>
+      <button class="sel-act sel-danger" id="selDelete" aria-label="Delete">${icon('trash')}<span>Delete</span></button>
+    </div>
     <input type="file" id="photoFileInput" accept="image/jpeg,image/png,image/webp,image/heic,image/heif" class="hidden" />
-    <button class="fab fab-icon" id="addPhotoBtn" aria-label="Add photo">${icon('addphoto')}</button>`;
+    <button class="fab fab-icon" id="addPhotoBtn" aria-label="Add photo">${icon('addphoto')}</button>
+    </div>`;
 }
 
 function bindPhotosTab(ws) {
@@ -2164,10 +2178,251 @@ function bindPhotosTab(ws) {
     uploadTripPhoto(ws, file);
   });
   const ordered = sortedPhotos(ws);
-  document.querySelectorAll('.photo-tile').forEach((el) => {
+  const byId = new Map(ordered.map((p) => [p.photoId, p]));
+  const root = document.getElementById('photoRoot');
+  const tiles = [...document.querySelectorAll('.photo-tile')];
+  // Selection lives in state.photoSel (a Set of photo ids) and is drawn straight onto the page, with no re-render.
+  const paint = () => {
+    const sel = state.photoSel;
+    root.classList.toggle('selecting', !!sel);
+    tiles.forEach((el) => el.classList.toggle('picked', !!sel && sel.has(el.dataset.pid)));
+    const n = sel ? sel.size : 0;
+    const c = document.getElementById('selCount');
+    if (c) c.textContent = n ? `${n} selected` : 'Select photos';
+    ['selSave', 'selDay', 'selDelete'].forEach((id) => { const b = document.getElementById(id); if (b) b.disabled = n === 0; });
+  };
+  const toggle = (pid) => {
+    if (!state.photoSel) state.photoSel = new Set();
+    if (state.photoSel.has(pid)) state.photoSel.delete(pid); else state.photoSel.add(pid);
+    paint();
+  };
+  const picked = () => [...(state.photoSel || [])].map((id) => byId.get(id)).filter(Boolean);
+  const leave = () => { state.photoSel = null; paint(); };
+
+  document.getElementById('photoSelectBtn')?.addEventListener('click', () => { state.photoSel = new Set(); paint(); });
+  document.getElementById('selCancel')?.addEventListener('click', leave);
+  document.querySelectorAll('.sel-day').forEach((btn) => btn.addEventListener('click', () => {
+    if (!state.photoSel) state.photoSel = new Set();
+    const ids = ordered.filter((p) => (p.dayDate || '') === btn.dataset.date).map((p) => p.photoId);
+    const all = ids.every((id) => state.photoSel.has(id));
+    ids.forEach((id) => (all ? state.photoSel.delete(id) : state.photoSel.add(id)));
+    paint();
+  }));
+
+  let holdTimer = null, held = false, startX = 0, startY = 0;
+  const cancelHold = () => { clearTimeout(holdTimer); holdTimer = null; };
+  tiles.forEach((el) => {
+    el.addEventListener('contextmenu', (e) => e.preventDefault());
+    el.addEventListener('pointerdown', (e) => {
+      held = false; startX = e.clientX; startY = e.clientY;
+      cancelHold();
+      holdTimer = setTimeout(() => {
+        held = true;
+        if (navigator.vibrate) { try { navigator.vibrate(15); } catch (_) {} }
+        if (!state.photoSel) state.photoSel = new Set();
+        state.photoSel.add(el.dataset.pid);
+        paint();
+      }, 450);
+    });
+    el.addEventListener('pointermove', (e) => { if (Math.abs(e.clientX - startX) > 8 || Math.abs(e.clientY - startY) > 8) cancelHold(); });
+    ['pointerup', 'pointercancel', 'pointerleave'].forEach((t) => el.addEventListener(t, cancelHold));
     el.addEventListener('click', () => {
+      if (held) { held = false; return; }
+      if (state.photoSel) { toggle(el.dataset.pid); return; }
       const idx = ordered.findIndex((x) => x.photoId === el.dataset.pid);
-      if (idx >= 0) openPhotoViewerModal(ordered, idx);
+      if (idx >= 0) openPhotoViewerModal(ordered, idx, { onDelete: (p) => deletePhotos(ws, [p]) });
+    });
+  });
+
+  document.getElementById('selSave')?.addEventListener('click', () => { const list = picked(); leave(); if (list.length) savePhotosToDevice(list); });
+  document.getElementById('selDelete')?.addEventListener('click', () => {
+    const list = picked(); if (!list.length) return;
+    const n = list.length;
+    showModal(`
+      <h3>${n === 1 ? 'Delete this photo?' : `Delete ${n} photos?`}</h3>
+      <p class="muted" style="margin:0 0 14px;">This removes ${n === 1 ? 'it' : 'them'} from the shared album for everyone on the trip.</p>
+      <div class="row-2"><button class="btn-outline" id="delKeep">Keep</button><button class="btn-primary danger" id="delGo">Delete</button></div>`, () => {
+      document.getElementById('delKeep').addEventListener('click', closeModal);
+      document.getElementById('delGo').addEventListener('click', () => { closeModal(); state.photoSel = null; deletePhotos(ws, list); });
+    });
+  });
+  document.getElementById('selDay')?.addEventListener('click', () => {
+    const list = picked(); if (!list.length) return;
+    const days = enumerateDays(ws.summary.startDate, ws.summary.endDate);
+    showModal(`
+      <h3>Move to which day?</h3>
+      <div class="field"><select id="moveDaySel">${days.map((d) => `<option value="${esc(d)}">${esc(formatFullDate(d))}</option>`).join('')}</select></div>
+      <div class="row-2"><button class="btn-outline" id="mvCancel">Cancel</button><button class="btn-primary" id="mvGo">Move</button></div>`, () => {
+      document.getElementById('mvCancel').addEventListener('click', closeModal);
+      document.getElementById('mvGo').addEventListener('click', () => {
+        const day = document.getElementById('moveDaySel').value; closeModal(); state.photoSel = null; movePhotosToDay(ws, list, day);
+      });
+    });
+  });
+  paint();
+}
+
+// --- Photo helpers: date taken, delete, move day, save to phone ---
+// Reads the camera date (EXIF DateTimeOriginal) out of the first part of a JPEG or HEIC file. Returns "YYYY-MM-DD" or null.
+async function readPhotoTakenDate(file) {
+  try {
+    const buf = await file.slice(0, 524288).arrayBuffer();
+    return exifDateFromBuffer(buf);
+  } catch (_) { return null; }
+}
+
+function plausiblePhotoDay(y, mo, d) {
+  const dt = new Date(y, mo - 1, d);
+  if (dt.getFullYear() !== y || dt.getMonth() !== mo - 1 || dt.getDate() !== d) return null;
+  if (y < 2001 || dt.getTime() > Date.now() + 86400000 * 1.5) return null;
+  return `${String(y).padStart(4, '0')}-${String(mo).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+}
+
+function exifDateFromBuffer(buf) {
+  const b = new Uint8Array(buf);
+  let at = -1;
+  for (let i = 0; i < b.length - 12; i++) {
+    if (b[i] === 0x45 && b[i + 1] === 0x78 && b[i + 2] === 0x69 && b[i + 3] === 0x66 && b[i + 4] === 0 && b[i + 5] === 0) { at = i + 6; break; }
+  }
+  if (at < 0) return null;
+  const dv = new DataView(buf);
+  const t = at;
+  try {
+    const le = dv.getUint16(t) === 0x4949;
+    if (dv.getUint16(t + 2, le) !== 42) return null;
+    const r16 = (o) => dv.getUint16(t + o, le);
+    const r32 = (o) => dv.getUint32(t + o, le);
+    const find = (ifd, tag) => {
+      const n = r16(ifd);
+      for (let i = 0; i < n && i < 400; i++) { const e = ifd + 2 + i * 12; if (r16(e) === tag) return e; }
+      return -1;
+    };
+    const text = (e) => {
+      const count = r32(e + 4);
+      const off = count > 4 ? r32(e + 8) : e + 8;
+      let out = '';
+      for (let k = 0; k < count - 1 && k < 40; k++) out += String.fromCharCode(dv.getUint8(t + off + k));
+      return out;
+    };
+    const ifd0 = r32(4);
+    const candidates = [];
+    const ptr = find(ifd0, 0x8769);
+    if (ptr >= 0) {
+      const exifIfd = r32(ptr + 8);
+      [0x9003, 0x9004].forEach((tag) => { const e = find(exifIfd, tag); if (e >= 0) candidates.push(text(e)); });
+    }
+    const e0 = find(ifd0, 0x0132);
+    if (e0 >= 0) candidates.push(text(e0));
+    for (const c of candidates) {
+      const m = /^(\d{4}):(\d{2}):(\d{2})/.exec(c.trim());
+      if (m) { const day = plausiblePhotoDay(+m[1], +m[2], +m[3]); if (day) return day; }
+    }
+  } catch (_) { /* truncated or odd file: no date */ }
+  return null;
+}
+
+// Camera date first, then the file's own date (ignored when it is just "now"), then the fallback day.
+async function photoTakenDay(file, fallbackDay) {
+  const exif = await readPhotoTakenDate(file);
+  if (exif) return exif;
+  const lm = file.lastModified;
+  if (lm && Math.abs(Date.now() - lm) > 10 * 60 * 1000) {
+    const d = new Date(lm);
+    const day = plausiblePhotoDay(d.getFullYear(), d.getMonth() + 1, d.getDate());
+    if (day) return day;
+  }
+  return fallbackDay;
+}
+
+async function deletePhotos(ws, list) {
+  if (!list.length) return;
+  state.syncStatus = 'syncing'; render();
+  try {
+    if (!DEMO) {
+      const tab = ws.summary.photosTabName;
+      const sheetId = (await getSheetMap(state.spreadsheetId))[tab];
+      if (sheetId == null) throw new Error('Photos tab not found.');
+      const col = await getValues(state.spreadsheetId, `'${tab}'!A1:A1000`);
+      const ids = new Set(list.map((p) => p.photoId));
+      const rows = [];
+      col.forEach((r, i) => { if (i >= 1 && ids.has(String((r && r[0]) || '').trim())) rows.push(i); });
+      if (rows.length) {
+        await apiFetch(`${SHEETS_BASE}/${state.spreadsheetId}:batchUpdate`, {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ requests: rows.sort((a, b) => b - a).map((i) => ({ deleteDimension: { range: { sheetId, dimension: 'ROWS', startIndex: i, endIndex: i + 1 } } })) })
+        });
+      }
+      const token = await getValidToken();
+      await Promise.all(list.filter((p) => p.driveFileId).map((p) => fetch(`${DRIVE_BASE}/${p.driveFileId}`, {
+        method: 'PATCH', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ trashed: true })
+      }).catch(() => {})));
+    }
+    const gone = new Set(list.map((p) => p.photoId));
+    const cur = state.workspaces[ws.summary.tripId] || ws;
+    state.workspaces[ws.summary.tripId] = { ...cur, photos: cur.photos.filter((p) => !gone.has(p.photoId)) };
+    state.syncStatus = 'synced'; showToast(list.length === 1 ? 'Photo deleted' : `${list.length} photos deleted`);
+  } catch (e) { state.syncStatus = 'error'; showToast(e.message); }
+  render();
+}
+
+async function movePhotosToDay(ws, list, dayDate) {
+  if (!list.length) return;
+  state.syncStatus = 'syncing'; render();
+  try {
+    if (!DEMO) {
+      const tab = ws.summary.photosTabName;
+      const col = await getValues(state.spreadsheetId, `'${tab}'!A1:A1000`);
+      const ids = new Set(list.map((p) => p.photoId));
+      for (let i = 1; i < col.length; i++) {
+        if (ids.has(String((col[i] && col[i][0]) || '').trim())) await updateValues(state.spreadsheetId, `'${tab}'!D${i + 1}`, [[dateCell(dayDate)]]);
+      }
+    }
+    const moved = new Set(list.map((p) => p.photoId));
+    const cur = state.workspaces[ws.summary.tripId] || ws;
+    state.workspaces[ws.summary.tripId] = { ...cur, photos: cur.photos.map((p) => (moved.has(p.photoId) ? { ...p, dayDate } : p)) };
+    state.syncStatus = 'synced'; showToast('Day changed');
+  } catch (e) { state.syncStatus = 'error'; showToast(e.message); }
+  render();
+}
+
+async function fetchPhotoBlob(p) {
+  if (!DEMO && p.driveFileId) {
+    try {
+      const token = await getValidToken();
+      const r = await fetch(`${DRIVE_BASE}/${p.driveFileId}?alt=media`, { headers: { Authorization: `Bearer ${token}` } });
+      if (r.ok) return await r.blob();
+    } catch (_) { /* try the public link next */ }
+  }
+  const r2 = await fetch(p.imageUrl);
+  if (!r2.ok) throw new Error('Could not get one of the photos.');
+  return r2.blob();
+}
+
+// Gets the photos first, then asks for one tap on Save so the phone's share sheet is allowed to open.
+async function savePhotosToDevice(list) {
+  showToast(list.length === 1 ? 'Getting photo...' : `Getting ${list.length} photos...`);
+  const files = [];
+  try {
+    for (const p of list) {
+      const blob = await fetchPhotoBlob(p);
+      const type = blob.type && blob.type.startsWith('image/') ? blob.type : (p.mimeType || 'image/jpeg');
+      const ext = type.includes('png') ? 'png' : type.includes('webp') ? 'webp' : type.includes('heic') ? 'heic' : 'jpg';
+      files.push(new File([blob], `QMAT_${p.dayDate || 'photo'}_${p.photoId}.${ext}`, { type }));
+    }
+  } catch (e) { showToast(e.message || 'Could not get the photos.'); return; }
+  const canShare = !!(navigator.canShare && navigator.canShare({ files }));
+  const n = files.length;
+  showModal(`
+    <h3>${n === 1 ? '1 photo is' : `${n} photos are`} ready</h3>
+    <p class="muted" style="margin:0 0 14px;">${canShare ? 'Tap Save, then choose Save Image in the sheet that opens.' : 'Tap Save and your browser will download them.'}</p>
+    <div class="row-2"><button class="btn-outline" id="dlCancel">Cancel</button><button class="btn-primary" id="dlGo">Save</button></div>`, () => {
+    document.getElementById('dlCancel').addEventListener('click', closeModal);
+    document.getElementById('dlGo').addEventListener('click', async () => {
+      try {
+        if (canShare) await navigator.share({ files });
+        else files.forEach((f) => { const a = document.createElement('a'); a.href = URL.createObjectURL(f); a.download = f.name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); });
+        closeModal();
+      } catch (e) { if (e && e.name !== 'AbortError') showToast('Could not save the photos.'); else closeModal(); }
     });
   });
 }
@@ -2838,13 +3093,16 @@ function openImageModal(ws, title, initialUrl, defaultQuery, onConfirm) {
   });
 }
 
-// Uploads straight away: no caption, no day picker. The photo goes under today if that is a trip day, else the first trip day.
+// Uploads straight away: no caption, no day picker. The photo goes under the day it was taken (camera date),
+// and if that can't be read, under today when that is a trip day, else the first trip day.
 async function uploadTripPhoto(ws, file) {
   const days = enumerateDays(ws.summary.startDate, ws.summary.endDate);
   const today = todayIso();
-  const dayDate = days.includes(today) ? today : (days[0] || ws.summary.startDate);
+  const fallbackDay = days.includes(today) ? today : (days[0] || ws.summary.startDate);
   state.syncStatus = 'syncing'; render();
   try {
+    // File the photo under the day it was taken, not the day it was uploaded.
+    const dayDate = await photoTakenDay(file, fallbackDay);
     const { fileId, imageUrl } = await uploadToTripOrPersonalFolder(ws.summary.driveFolderId, ws.summary.tripName, file.name, file.type || 'image/jpeg', file);
     const photo = {
       photoId: uuid().slice(0, 8), uploadedAt: new Date().toISOString(),
@@ -2951,7 +3209,7 @@ function attachPhotoZoom(slide, img, opts) {
 }
 
 // Full-screen viewer. Swipe left and right between photos, pinch or double-tap to zoom, drag up or down (or tap the black space) to close.
-function openPhotoViewerModal(photos, startIndex) {
+function openPhotoViewerModal(photos, startIndex, opts = {}) {
   const root = document.getElementById('modal-root');
   const dlUrl = (p) => p.driveFileId ? `https://drive.google.com/uc?export=download&id=${p.driveFileId}` : p.imageUrl;
   root.innerHTML = `
@@ -2959,7 +3217,11 @@ function openPhotoViewerModal(photos, startIndex) {
       <div class="pv-top">
         <button class="pv-btn" id="pvClose" aria-label="Close">${icon('back')}</button>
         <div class="pv-count" id="pvCount"></div>
-        <a class="pv-btn" id="pvDownload" href="#" target="_blank" rel="noopener noreferrer" download aria-label="Download photo">${icon('download')}</a>
+        <div class="pv-actions">
+          <button class="pv-btn" id="pvInfo" aria-label="Photo details">${icon('info')}</button>
+          <a class="pv-btn" id="pvDownload" href="#" target="_blank" rel="noopener noreferrer" download aria-label="Download photo">${icon('download')}</a>
+          ${opts.onDelete ? `<button class="pv-btn" id="pvDelete" aria-label="Delete photo">${icon('trash')}</button>` : ''}
+        </div>
       </div>
       <div class="pv-track" id="pvTrack">
         ${photos.map((p) => `<div class="pv-slide"><img src="${esc(p.imageUrl)}" alt="Trip photo" loading="lazy" /></div>`).join('')}
@@ -2969,6 +3231,7 @@ function openPhotoViewerModal(photos, startIndex) {
   const track = document.getElementById('pvTrack');
   const viewer = document.getElementById('photoViewer');
   let current = startIndex;
+  let showInfo = false, confirming = false;
   const zoomers = [];
   track.querySelectorAll('.pv-slide').forEach((slide) => {
     zoomers.push(attachPhotoZoom(slide, slide.querySelector('img'), {
@@ -2985,7 +3248,22 @@ function openPhotoViewerModal(photos, startIndex) {
     const p = photos[current];
     document.getElementById('pvCount').textContent = `${current + 1} of ${photos.length}`;
     document.getElementById('pvDownload').href = dlUrl(p);
-    document.getElementById('pvMeta').textContent = [p.uploadedBy ? `By ${p.uploadedBy}` : '', p.dayDate ? formatShortDate(p.dayDate) : ''].filter(Boolean).join(' · ');
+    const meta = document.getElementById('pvMeta');
+    if (confirming) {
+      meta.innerHTML = `<div class="pv-confirm"><span>Delete this photo for everyone on the trip?</span><button class="pv-pill" id="pvKeep">Keep</button><button class="pv-pill pv-pill-danger" id="pvDoDelete">Delete</button></div>`;
+      document.getElementById('pvKeep').addEventListener('click', () => { confirming = false; update(); });
+      document.getElementById('pvDoDelete').addEventListener('click', () => { const ph = photos[current]; close(); opts.onDelete(ph); });
+    } else if (showInfo) {
+      const added = p.uploadedAt ? new Date(p.uploadedAt) : null;
+      const addedTxt = added && !isNaN(added) ? added.toLocaleString('en-US', { month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' }) : '';
+      meta.innerHTML = `<div class="pv-info">
+        <div><span>Added by</span><b>${esc(p.uploadedBy || 'Unknown')}</b></div>
+        ${addedTxt ? `<div><span>Added</span><b>${esc(addedTxt)}</b></div>` : ''}
+        <div><span>Day</span><b>${esc(p.dayDate ? formatFullDate(p.dayDate) : 'Undated')}</b></div>
+      </div>`;
+    } else {
+      meta.textContent = [p.uploadedBy ? `By ${p.uploadedBy}` : '', p.dayDate ? formatShortDate(p.dayDate) : ''].filter(Boolean).join(' · ');
+    }
   };
   const goTo = (i, smooth) => {
     current = Math.max(0, Math.min(photos.length - 1, i));
@@ -3000,6 +3278,8 @@ function openPhotoViewerModal(photos, startIndex) {
   const close = () => { document.removeEventListener('keydown', onKey); closeModal(); };
   document.addEventListener('keydown', onKey);
   document.getElementById('pvClose').addEventListener('click', close);
+  document.getElementById('pvInfo').addEventListener('click', () => { showInfo = !showInfo; confirming = false; update(); });
+  document.getElementById('pvDelete')?.addEventListener('click', () => { confirming = true; update(); });
   let ticking = false;
   track.addEventListener('scroll', () => {
     if (ticking) return;
