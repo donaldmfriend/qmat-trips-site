@@ -1,7 +1,7 @@
 {
-  "versionCode": 13,
-  "versionName": "1.0.13",
-  "pwaVersion": "1.0.13",
+  "versionCode": 14,
+  "versionName": "1.0.14",
+  "pwaVersion": "1.0.14",
   "apkUrl": "https://donaldmfriend.github.io/qmat-trips-site/QMAT-Trips.apk",
   "releaseNotes": "In couples view, Lauryn is always with Andrew, Anna with Donald, Ana with Eric and Audra with Ivan."
 }
