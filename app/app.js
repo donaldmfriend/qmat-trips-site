@@ -1,6 +1,6 @@
 // QMAT Trips — iPhone / Web PWA sharing the exact QMAT Trips Google Sheets & Drive schema
 
-const APP_VERSION = '1.0.13';
+const APP_VERSION = '1.0.14';
 const WEB_CLIENT_ID = '501018021150-m3g9dmh9nr98buj9muq4ao7aru89jto9.apps.googleusercontent.com';
 const SCOPES = [
   'https://www.googleapis.com/auth/spreadsheets',
@@ -34,6 +34,34 @@ const ALL_PRESETS = [...PRESET_CORE, ...PRESET_PARTNERS];
 const DEFAULT_PARTNER_LINKS = { p_lauryn: 'p_andrew', p_anna: 'p_donald', p_ana: 'p_eric', p_audra: 'p_ivan' };
 function effectiveLink(person) {
   return (person.linkedPartnerOf || '').trim() || DEFAULT_PARTNER_LINKS[person.personId] || '';
+}
+
+// Who is paired with whom on a trip (mirrors RosterRules.kt).
+// A person has at most one partner; a partner can't have a partner of their own; someone removed from the trip
+// (active = false) no longer holds a partner slot, but their past expenses stay on the sheet so balances don't change.
+const rosterMatches = (p, ref) => !!ref && (p.personId === ref || p.displayName === ref);
+function partnerTarget(person, roster) {
+  const link = effectiveLink(person);
+  if (!link) return null;
+  return roster.find((r) => r.personId !== person.personId && rosterMatches(r, link)) || null;
+}
+function partnerHolder(target, roster, ignoring) {
+  return roster.find((q) => q.active !== false && q.personId !== target.personId && q.personId !== ignoring
+    && partnerTarget(q, roster)?.personId === target.personId) || null;
+}
+function availablePartners(roster, forPersonId) {
+  return roster.filter((p) => p.active !== false && p.personId !== forPersonId
+    && !partnerTarget(p, roster) && !partnerHolder(p, roster, forPersonId));
+}
+function joinProblem(person, link, roster) {
+  if (!link) return '';
+  const target = roster.find((r) => r.personId !== person.personId && rosterMatches(r, link));
+  if (!target || target.active === false) return '';
+  const holder = partnerHolder(target, roster, person.personId);
+  if (holder) return `${target.displayName} is already paired with ${holder.displayName} on this trip. Remove ${holder.displayName} first.`;
+  const tt = partnerTarget(target, roster);
+  if (tt && tt.personId !== person.personId) return `${target.displayName} is already someone's partner on this trip.`;
+  return '';
 }
 const CATEGORIES = ['Food', 'Flights', 'Lodging', 'Transit', 'Activities', 'Drinks', 'Other'];
 const VIDEO_EXTS = new Set(['mp4', 'mov', 'm4v', 'avi', 'mkv', 'webm', '3gp', 'wmv', 'flv', 'mpeg', 'mpg']);
@@ -774,7 +802,8 @@ function computeCoupleBalances(roster, personBalances) {
     const sorted = [...members].sort((a, b) => (a.person.groupType === 'Core' ? 0 : 1) - (b.person.groupType === 'Core' ? 0 : 1));
     return {
       coupleKey: key,
-      displayLabel: sorted.map((m) => m.person.displayName).join(' + '),
+      // Someone removed from the trip keeps their money in the couple but is left out of the name.
+      displayLabel: (sorted.filter((m) => m.person.active !== false).length ? sorted.filter((m) => m.person.active !== false) : sorted).map((m) => m.person.displayName).join(' + '),
       primaryPersonId: sorted[0].person.personId,
       expensePaid: roundCents(members.reduce((s, m) => s + m.expensePaid, 0)),
       expenseShare: roundCents(members.reduce((s, m) => s + m.expenseShare, 0)),
@@ -1689,7 +1718,7 @@ function renderTripHub() {
           <p>Create your first trip to start splitting costs and planning days.</p>
         </div>` : state.trips.map((t) => {
           const ws = viewWs(t.tripId);
-          const roster = ws?.roster || PRESET_CORE;
+          const roster = (ws?.roster || PRESET_CORE).filter((p) => p.active !== false);
           const bals = ws ? computeBalances(ws.roster, ws.expenses) : [];
           const myRow = bals.find((b) => b.person.displayName.toLowerCase() === me.toLowerCase());
           const myBal = myRow?.netBalance || 0;
@@ -1788,7 +1817,8 @@ function bindWorkspace(ws) {
 function expenseNodes(ws) {
   const bals = computeBalances(ws.roster, ws.expenses);
   if (!state.coupleView) {
-    return bals.map((b) => ({ label: b.person.displayName, ids: [b.person.personId], net: b.netBalance, primaryId: b.person.personId }));
+    return bals.map((b) => ({ label: b.person.displayName, ids: [b.person.personId], net: b.netBalance, primaryId: b.person.personId }))
+      .filter((n) => Math.abs(n.net) >= 0.005 || ws.roster.find((r) => r.personId === n.primaryId)?.active !== false);
   }
   const couples = computeCoupleBalances(ws.roster, bals);
   return couples.map((c) => {
@@ -1799,7 +1829,7 @@ function expenseNodes(ws) {
       return key === c.coupleKey;
     }).map((b) => b.person.personId);
     return { label: c.displayLabel, ids, net: c.netBalance, primaryId: c.primaryPersonId };
-  });
+  }).filter((n) => Math.abs(n.net) >= 0.005 || n.ids.some((id) => ws.roster.find((r) => r.personId === id)?.active !== false));
 }
 
 function renderExpensesTab(ws) {
@@ -2171,14 +2201,39 @@ function renderSettingsTab(ws) {
       <h3>People &amp; Roster Manager</h3>
       <div class="chips-wrap" style="margin-bottom:10px;">
         ${ALL_PRESETS.map((p) => {
-          const on = ws.roster.some((r) => r.personId === p.personId || r.displayName === p.displayName);
+          const on = ws.roster.some((r) => (r.personId === p.personId || r.displayName === p.displayName) && r.active !== false);
           return `<button class="chip ${on ? 'active' : 'outline'} preset-person-btn" data-pid="${p.personId}">${on ? `${p.displayName} ✓` : `+ ${p.displayName}`}</button>`;
         }).join('')}
       </div>
-      <div class="row-3">
-        <div class="field" style="grid-column:span 2;"><label>+ Create New Person</label><input id="newPersonNameIn" /></div>
-        <div class="field btn-field"><button class="btn-primary" id="addCustomPersonBtn">Add</button></div>
+      <div class="section-label" style="margin-top:4px;">On this trip</div>
+      <div class="list" id="rosterList">
+        ${ws.roster.filter((p) => p.active !== false).map((p) => {
+          const partner = partnerTarget(p, ws.roster);
+          const withThem = partnerHolder(p, ws.roster);
+          const fixed = partner && DEFAULT_PARTNER_LINKS[p.personId] === partner.personId && !(p.linkedPartnerOf || '').trim();
+          const sub = partner ? `Partner of ${esc(partner.displayName)}` : withThem ? `${esc(p.groupType)} · with ${esc(withThem.displayName)}` : esc(p.groupType);
+          const opts = availablePartners(ws.roster, p.personId);
+          return `<div class="row roster-row" data-pid="${esc(p.personId)}">
+            ${avatar(p.displayName)}
+            <div class="row-main"><div class="row-title">${esc(p.displayName)}</div><div class="row-sub">${sub}</div></div>
+            ${p.groupType === 'Partner' && !fixed ? `<select class="roster-partner-sel" data-pid="${esc(p.personId)}" aria-label="Partner of">
+              <option value="">Nobody</option>
+              ${opts.map((o) => `<option value="${esc(o.personId)}" ${partner?.personId === o.personId ? 'selected' : ''}>${esc(o.displayName)}</option>`).join('')}
+            </select>` : ''}
+            <button class="btn-text roster-remove-btn" data-pid="${esc(p.personId)}" aria-label="Remove ${esc(p.displayName)} from trip">Remove</button>
+          </div>`;
+        }).join('')}
       </div>
+      <div class="section-label" style="margin-top:14px;">Add someone new</div>
+      <div class="field"><label>Name</label><input id="newPersonNameIn" /></div>
+      <div class="field"><label>Partner of</label>
+        <select id="newPersonPartnerSel">
+          <option value="">Nobody</option>
+          ${availablePartners(ws.roster).map((o) => `<option value="${esc(o.personId)}">${esc(o.displayName)}</option>`).join('')}
+        </select>
+      </div>
+      <p class="muted" style="margin:0 0 8px; font-size:12px;">Only people on this trip without a partner yet are listed.</p>
+      <button class="btn-primary" id="addCustomPersonBtn" style="width:100%;">Add to trip</button>
     </div>
 
     <div class="card">
@@ -2212,17 +2267,51 @@ function bindSettingsTab(ws) {
   document.querySelectorAll('.preset-person-btn').forEach((btn) => {
     btn.addEventListener('click', async () => {
       const preset = ALL_PRESETS.find((p) => p.personId === btn.dataset.pid);
-      if (!preset || ws.roster.some((r) => r.personId === preset.personId || r.displayName === preset.displayName)) return;
-      await addPersonAndExpand(ws, { ...preset });
+      if (!preset) return;
+      const existing = ws.roster.find((r) => r.personId === preset.personId || r.displayName === preset.displayName);
+      if (existing && existing.active !== false) return;
+      await joinTrip(ws, existing, preset);
+    });
+  });
+  document.querySelectorAll('.roster-partner-sel').forEach((sel) => {
+    sel.addEventListener('change', async () => {
+      const person = ws.roster.find((r) => r.personId === sel.dataset.pid);
+      if (!person) return;
+      const problem = joinProblem(person, sel.value, ws.roster);
+      if (problem) { showToast(problem); render(); return; }
+      await saveRosterOnly(ws, ws.roster.map((r) => r.personId === person.personId ? { ...r, linkedPartnerOf: sel.value } : r), 'Partner saved.');
+    });
+  });
+  document.querySelectorAll('.roster-remove-btn').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const person = ws.roster.find((r) => r.personId === btn.dataset.pid);
+      if (!person) return;
+      if (ws.roster.filter((r) => r.active !== false).length <= 1) { showToast('A trip needs at least one person.'); return; }
+      showModal(`
+        <h3>Remove ${esc(person.displayName)} from this trip?</h3>
+        <p class="muted">Their past expenses and payments stay exactly as they are, so everyone's balances don't change. They just won't show up when you add new expenses, and their partner spot opens up. You can add them back later.</p>
+        <div class="row-2">
+          <button class="btn-outline" id="rmCancel">Cancel</button>
+          <button class="btn-primary" id="rmConfirm">Remove</button>
+        </div>`, () => {
+        document.getElementById('rmCancel').addEventListener('click', closeModal);
+        document.getElementById('rmConfirm').addEventListener('click', async () => {
+          closeModal();
+          await saveRosterOnly(ws, ws.roster.map((r) => r.personId === person.personId ? { ...r, active: false } : r),
+            `${person.displayName} removed from this trip. Past expenses and balances are unchanged.`);
+        });
+      });
     });
   });
   document.getElementById('addCustomPersonBtn')?.addEventListener('click', async () => {
     const name = document.getElementById('newPersonNameIn').value.trim();
     if (!name) return;
-    if (ws.roster.some((r) => r.displayName === name)) { showToast(`${name} is already on this trip.`); return; }
-    await addPersonAndExpand(ws, {
+    const partnerId = document.getElementById('newPersonPartnerSel').value;
+    const existing = ws.roster.find((r) => r.displayName === name);
+    if (existing && existing.active !== false) { showToast(`${name} is already on this trip.`); return; }
+    await joinTrip(ws, existing, {
       personId: `p_${name.toLowerCase().replace(/[^a-z0-9]/g, '')}_${uuid().slice(0, 4)}`,
-      displayName: name, groupType: 'Partner', linkedPartnerOf: '', active: true
+      displayName: name, groupType: partnerId ? 'Partner' : 'Core', linkedPartnerOf: partnerId, active: true
     });
   });
   document.getElementById('copyInviteBtn')?.addEventListener('click', async () => {
@@ -2516,6 +2605,11 @@ function openCreateTripModal() {
 }
 
 function openExpenseModal(ws, existing, prefill) {
+  // People removed from the trip aren't offered for new entries, but stay on entries they were already part of
+  // (and on a settle-up payment that involves them).
+  const pickRoster = ws.roster.filter((p) => p.active !== false
+    || existing?.paidByPersonId === p.personId || (existing?.allocationsByPersonId?.[p.personId] || 0) > 0
+    || prefill?.fromPersonId === p.personId || prefill?.toPersonId === p.personId);
   let type = existing ? existing.type : prefill ? 'PAYMENT' : 'EXPENSE';
   let splitMode = existing ? existing.splitMode : prefill ? 'DIRECT_PAYMENT' : 'EQUAL';
   let paidBy = existing
@@ -2526,7 +2620,7 @@ function openExpenseModal(ws, existing, prefill) {
   const benSet = new Set(
     existing ? Object.entries(existing.allocationsByPersonId).filter(([, v]) => v > 0).map(([k]) => k)
       : prefill ? [prefill.toPersonId]
-      : ws.roster.map((p) => p.personId)
+      : pickRoster.map((p) => p.personId)
   );
   const customMap = { ...(existing?.allocationsByPersonId || {}) };
   const initCurrency = existing?.currency || ws.baseCurrency;
@@ -2558,10 +2652,10 @@ function openExpenseModal(ws, existing, prefill) {
       <select id="expCat">${CATEGORIES.map((c) => `<option ${c === existing?.category ? 'selected' : ''}>${c}</option>`).join('')}</select>
     </div>
     <div class="field"><label>Who paid</label>
-      <div class="chips-wrap" id="paidByChips">${ws.roster.map((p) => `<button type="button" class="chip ${p.personId === paidBy.personId ? 'active' : 'outline'}" data-pid="${p.personId}">${esc(p.displayName)}</button>`).join('')}</div>
+      <div class="chips-wrap" id="paidByChips">${pickRoster.map((p) => `<button type="button" class="chip ${p.personId === paidBy.personId ? 'active' : 'outline'}" data-pid="${p.personId}">${esc(p.displayName)}</button>`).join('')}</div>
     </div>
     <div class="field"><label id="benLbl">${type === 'PAYMENT' ? 'Paid to' : 'Split With'}</label>
-      <div class="chips-wrap" id="benChips">${ws.roster.map((p) => `<button type="button" class="chip ${benSet.has(p.personId) ? 'active' : 'outline'}" data-pid="${p.personId}">${esc(p.displayName)}</button>`).join('')}</div>
+      <div class="chips-wrap" id="benChips">${pickRoster.map((p) => `<button type="button" class="chip ${benSet.has(p.personId) ? 'active' : 'outline'}" data-pid="${p.personId}">${esc(p.displayName)}</button>`).join('')}</div>
     </div>
     <div class="field" id="splitModeRow" style="${type === 'PAYMENT' ? 'display:none;' : ''}">
       <label>Split Mode</label>
@@ -2710,6 +2804,8 @@ function openImageModal(ws, title, initialUrl, defaultQuery, onConfirm) {
       <button type="button" class="btn-outline" id="imgUpBtn">Upload Photo</button>
       <input type="file" id="imgUpIn" accept="image/jpeg,image/png,image/webp,image/heic,image/heif" class="hidden" />
     </div>
+    <p class="muted" style="margin:0 0 8px; font-size:13px;">To use a picture from Google: open one, press and hold it, choose Copy image address, come back here and tap Paste.</p>
+    <button type="button" class="btn-outline" id="imgPasteBtn" style="width:100%; margin-bottom:10px;">Paste copied link</button>
     <div style="height:140px; border-radius:12px; background:var(--ice); overflow:hidden; margin-bottom:12px; display:flex; align-items:center; justify-content:center;">
       <img id="imgPrev" src="${esc(initialUrl)}" style="width:100%; height:100%; object-fit:cover; ${initialUrl ? '' : 'display:none;'}" />
     </div>
@@ -2721,6 +2817,13 @@ function openImageModal(ws, title, initialUrl, defaultQuery, onConfirm) {
     const prev = document.getElementById('imgPrev');
     inp.addEventListener('input', () => { prev.src = inp.value; prev.style.display = inp.value ? '' : 'none'; });
     document.getElementById('imgUpBtn').addEventListener('click', () => document.getElementById('imgUpIn').click());
+    document.getElementById('imgPasteBtn').addEventListener('click', async () => {
+      try {
+        const t = (await navigator.clipboard.readText() || '').trim();
+        if (!/^https?:\/\//i.test(t)) { showToast('Copy an image address first, then tap Paste.'); return; }
+        inp.value = t; prev.src = t; prev.style.display = '';
+      } catch (_) { showToast('Press and hold the box above and choose Paste.'); }
+    });
     document.getElementById('imgUpIn').addEventListener('change', async (ev) => {
       const f = ev.target.files?.[0]; if (!f) return;
       if ((f.type || '').startsWith('video/')) { showToast('Only photos are allowed in QMAT Trips.'); return; }
@@ -2758,7 +2861,96 @@ async function uploadTripPhoto(ws, file) {
   render();
 }
 
-// Full-screen viewer. Swipe (or use the arrows / keyboard) to move between photos; the download button saves the current one.
+// Pinch to zoom, drag to pan, double-tap to zoom, drag a photo up or down (or tap the black space) to close.
+function attachPhotoZoom(slide, img, opts) {
+  let s = 1, tx = 0, ty = 0, dragY = 0;
+  let mode = 'idle'; // idle | undecided | pan | pinch | dismiss | ignore
+  let sx = 0, sy = 0, lx = 0, ly = 0, t0 = 0, totalMoved = 0;
+  let pinch = null, lastTap = 0;
+  const MAX = 5;
+  const apply = (animate) => {
+    img.style.transition = animate ? 'transform 0.2s ease-out' : 'none';
+    img.style.transform = `translate(${tx}px, ${ty + dragY}px) scale(${s})`;
+  };
+  const centre = () => { const r = slide.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2, w: r.width, h: r.height }; };
+  const clamp = () => {
+    const c = centre();
+    const mx = Math.max(0, (c.w * s - c.w) / 2), my = Math.max(0, (c.h * s - c.h) / 2);
+    tx = Math.max(-mx, Math.min(mx, tx)); ty = Math.max(-my, Math.min(my, ty));
+  };
+  const setScale = (ns, nx, ny) => {
+    s = ns; tx = nx; ty = ny;
+    if (s <= 1.001) { s = 1; tx = 0; ty = 0; }
+    clamp();
+    slide.classList.toggle('pv-zoomed', s > 1.01);
+    opts.onZoomChange(s > 1.01);
+    apply(false);
+  };
+  const dist = (t) => Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY);
+  const mid = (t) => ({ x: (t[0].clientX + t[1].clientX) / 2, y: (t[0].clientY + t[1].clientY) / 2 });
+  slide.addEventListener('touchstart', (e) => {
+    if (e.touches.length >= 2) {
+      const c = centre(), m = mid(e.touches);
+      pinch = { d: dist(e.touches), s, tx, ty, rx: m.x - c.x, ry: m.y - c.y };
+      mode = 'pinch';
+    } else if (e.touches.length === 1) {
+      sx = lx = e.touches[0].clientX; sy = ly = e.touches[0].clientY; t0 = Date.now(); totalMoved = 0;
+      mode = s > 1.01 ? 'pan' : 'undecided';
+    }
+  }, { passive: true });
+  slide.addEventListener('touchmove', (e) => {
+    if (mode === 'pinch' && e.touches.length >= 2 && pinch) {
+      e.preventDefault();
+      const c = centre(), m = mid(e.touches);
+      const ns = Math.max(1, Math.min(MAX, pinch.s * dist(e.touches) / pinch.d));
+      const ratio = ns / pinch.s;
+      const rx = m.x - c.x, ry = m.y - c.y;
+      setScale(ns, rx - ratio * (pinch.rx - pinch.tx), ry - ratio * (pinch.ry - pinch.ty));
+      return;
+    }
+    if (e.touches.length !== 1) return;
+    const x = e.touches[0].clientX, y = e.touches[0].clientY;
+    const dx = x - lx, dy = y - ly; lx = x; ly = y;
+    totalMoved = Math.max(totalMoved, Math.hypot(x - sx, y - sy));
+    if (mode === 'pan') { e.preventDefault(); setScale(s, tx + dx, ty + dy); }
+    else if (mode === 'undecided' && totalMoved > 8) {
+      mode = Math.abs(y - sy) > Math.abs(x - sx) ? 'dismiss' : 'ignore';
+      if (mode === 'dismiss') dragY = y - sy;
+    } else if (mode === 'dismiss') { e.preventDefault(); dragY += dy; }
+    if (mode === 'dismiss') { apply(false); opts.onDragY(dragY); }
+  }, { passive: false });
+  const finish = (e) => {
+    if (e.touches && e.touches.length > 0) {
+      // One finger left after a pinch: carry on panning with it.
+      if (mode === 'pinch') { lx = e.touches[0].clientX; ly = e.touches[0].clientY; mode = s > 1.01 ? 'pan' : 'ignore'; }
+      return;
+    }
+    if (mode === 'dismiss') {
+      if (Math.abs(dragY) > 110) { opts.onClose(); return; }
+      dragY = 0; apply(true); opts.onDragY(0);
+    } else if (mode === 'undecided' && totalMoved < 10 && Date.now() - t0 < 350 && e.type === 'touchend') {
+      const ct = e.changedTouches[0];
+      const onPhoto = document.elementFromPoint(ct.clientX, ct.clientY) === img;
+      if (!onPhoto) { opts.onClose(); return; }
+      const now = Date.now();
+      if (now - lastTap < 300) {
+        lastTap = 0;
+        if (s > 1.05) setScale(1, 0, 0);
+        else { const c = centre(); const rx = ct.clientX - c.x, ry = ct.clientY - c.y; setScale(2.5, rx - (rx - tx) * 2.5, ry - (ry - ty) * 2.5); }
+        apply(true);
+      } else lastTap = now;
+    }
+    if (s < 1.02 && s !== 1) { setScale(1, 0, 0); apply(true); }
+    mode = 'idle';
+  };
+  slide.addEventListener('touchend', finish, { passive: true });
+  slide.addEventListener('touchcancel', finish, { passive: true });
+  // Mouse and trackpad: click the black space to close.
+  slide.addEventListener('click', (e) => { if (e.target !== img && !('ontouchstart' in window)) opts.onClose(); });
+  return { reset: () => { dragY = 0; setScale(1, 0, 0); apply(false); } };
+}
+
+// Full-screen viewer. Swipe left and right between photos, pinch or double-tap to zoom, drag up or down (or tap the black space) to close.
 function openPhotoViewerModal(photos, startIndex) {
   const root = document.getElementById('modal-root');
   const dlUrl = (p) => p.driveFileId ? `https://drive.google.com/uc?export=download&id=${p.driveFileId}` : p.imageUrl;
@@ -2775,7 +2967,20 @@ function openPhotoViewerModal(photos, startIndex) {
       <div class="pv-meta" id="pvMeta"></div>
     </div>`;
   const track = document.getElementById('pvTrack');
+  const viewer = document.getElementById('photoViewer');
   let current = startIndex;
+  const zoomers = [];
+  track.querySelectorAll('.pv-slide').forEach((slide) => {
+    zoomers.push(attachPhotoZoom(slide, slide.querySelector('img'), {
+      onZoomChange: (z) => track.classList.toggle('pv-locked', z),
+      onDragY: (dy) => {
+        const a = 1 - Math.min(1, Math.abs(dy) / (window.innerHeight * 0.6));
+        viewer.style.background = `rgba(0,0,0,${a})`;
+        viewer.classList.toggle('pv-dragging', dy !== 0);
+      },
+      onClose: () => close()
+    }));
+  });
   const update = () => {
     const p = photos[current];
     document.getElementById('pvCount').textContent = `${current + 1} of ${photos.length}`;
@@ -2802,9 +3007,10 @@ function openPhotoViewerModal(photos, startIndex) {
     requestAnimationFrame(() => {
       ticking = false;
       const i = Math.round(track.scrollLeft / Math.max(1, track.clientWidth));
-      if (i !== current && i >= 0 && i < photos.length) { current = i; update(); }
+      if (i !== current && i >= 0 && i < photos.length) { zoomers[current] && zoomers[current].reset(); current = i; update(); }
     });
   });
+  viewer.addEventListener('click', (e) => { if (e.target === viewer) close(); });
   goTo(startIndex, false);
 }
 

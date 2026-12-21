@@ -643,8 +643,11 @@ input[type=checkbox] { accent-color: var(--cobalt); width: 18px; height: 18px; }
 .pv-count { font-family: var(--font-display); font-size: 14px; font-weight: 600; }
 .pv-track { flex: 1; display: flex; overflow-x: auto; scroll-snap-type: x mandatory; -webkit-overflow-scrolling: touch; scrollbar-width: none; }
 .pv-track::-webkit-scrollbar { display: none; }
-.pv-slide { flex: 0 0 100%; scroll-snap-align: center; display: flex; align-items: center; justify-content: center; }
-.pv-slide img { max-width: 100%; max-height: 100%; object-fit: contain; }
+.pv-slide { flex: 0 0 100%; scroll-snap-align: center; display: flex; align-items: center; justify-content: center; touch-action: pan-x; overflow: hidden; }
+.pv-slide.pv-zoomed { touch-action: none; }
+.pv-slide img { max-width: 100%; max-height: 100%; object-fit: contain; will-change: transform; -webkit-user-drag: none; user-select: none; -webkit-touch-callout: none; }
+.pv-track.pv-locked { overflow-x: hidden; }
+.photo-viewer.pv-dragging .pv-top, .photo-viewer.pv-dragging .pv-meta { opacity: 0.35; }
 .pv-meta { color: rgba(255,255,255,0.8); font-size: 13px; text-align: center; padding: 10px 12px calc(14px + env(safe-area-inset-bottom)); }
 
 /* v1.0.10: changes waiting to sync, and the "which version do you keep" card */
@@ -795,3 +798,8 @@ input.switch:focus-visible { outline: 2px solid var(--sky); outline-offset: 2px;
 .row-sub.lg { letter-spacing: 0; }
 .hero-sub small, .trip-header .th-sub { letter-spacing: 0.5px; }
 .avatar { box-shadow: none; }
+
+/* v1.0.14: roster rows with a partner picker and a Remove button */
+.roster-row { align-items: center; gap: 8px; }
+.roster-row select { max-width: 120px; font-size: 13px; padding: 6px 8px; border-radius: 10px; border: 1px solid var(--border, #DCE3EF); background: #fff; color: inherit; }
+.roster-row .btn-text { color: var(--muted, #5B6678); }
