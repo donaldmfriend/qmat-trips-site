@@ -842,7 +842,7 @@ input.switch:focus-visible { outline: 2px solid var(--sky); outline-offset: 2px;
 .photo-tools { display: inline-flex; align-items: center; gap: 16px; }
 .pf-btn { display: inline-flex; align-items: center; gap: 6px; }
 .pf-btn svg { width: 18px; height: 18px; fill: currentColor; }
-.pv-meta.pv-meta-info { position: absolute; left: 0; right: 0; bottom: 0; z-index: 3; text-align: left; background: rgba(0,0,0,0.88); padding: 16px 20px calc(16px + env(safe-area-inset-bottom)); max-height: 45vh; overflow-y: auto; }
+.pv-meta.pv-meta-info { position: absolute; left: 12px; right: 12px; top: calc(68px + env(safe-area-inset-top)); bottom: auto; z-index: 3; text-align: left; background: rgba(0,0,0,0.88); border-radius: 16px; padding: 14px 18px; max-height: 50vh; overflow-y: auto; }
 .pv-info > div { display: flex; gap: 12px; padding: 6px 0; font-size: 15px; }
 .pv-info span { flex: 0 0 92px; color: rgba(255,255,255,0.65); }
 .pv-info b { flex: 1; min-width: 0; font-weight: 600; color: #fff; overflow-wrap: anywhere; }
