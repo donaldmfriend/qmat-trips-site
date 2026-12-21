@@ -1,7 +1,7 @@
 {
-  "versionCode": 14,
-  "versionName": "1.0.14",
-  "pwaVersion": "1.0.14",
+  "versionCode": 15,
+  "versionName": "1.0.15",
+  "pwaVersion": "1.0.15",
   "apkUrl": "https://donaldmfriend.github.io/qmat-trips-site/QMAT-Trips.apk",
   "releaseNotes": "Pick who a new person is partners with, remove people from a trip without changing balances, pinch to zoom and swipe or tap to close photos, and a clearer way to add pictures from Google."
 }
