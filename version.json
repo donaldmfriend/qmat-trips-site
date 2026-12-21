@@ -1,7 +1,7 @@
 {
-  "versionCode": 16,
-  "versionName": "1.0.16",
-  "pwaVersion": "1.0.16",
+  "versionCode": 17,
+  "versionName": "1.1.0",
+  "pwaVersion": "1.1.0",
   "apkUrl": "https://donaldmfriend.github.io/qmat-trips-site/QMAT-Trips.apk",
-  "releaseNotes": "What's new\n\u2022 Your trip plan now matches your Google Sheet. Add or change days, places, activities, hotels and notes in the sheet and they show up in the app.\n\u2022 Each day shows where you're going, what's planned, where you're staying and any notes.\n\u2022 Add a cover photo to any day. It also appears in the trip overview.\n\u2022 Choosing a picture from Google Images is easier. Tap Use This Image at the top.\n\u2022 Select several photos at once to save or delete them, and see who added a photo and when.\n\u2022 Photos with no date now say Undated instead of a wrong date.\n\nThis update also includes everything from earlier versions, so you never need to install them one by one."
+  "releaseNotes": "What's new\n\u2022 Share photos with friends or other apps. Select one or more photos and tap Share.\n\u2022 Find photos faster. Tap Filter to see only the photos from one person or one day.\n\u2022 Photo details now sit on top of the picture and are easy to read, with nothing cut off.\n\nThis update also includes everything from earlier versions, so you never need to install them one by one."
 }
