@@ -367,6 +367,8 @@ a { color: var(--cobalt); }
   font-variant-numeric: tabular-nums;
   letter-spacing: -0.02em;
 }
+
+.hero-recv { font-size: 12.5px; color: var(--muted); margin-top: 3px; line-height: 1.4; }
 .hero-sub { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--border); font-size: 13px; color: var(--muted); }
 .hero-sub span { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .hero-sub em { font-style: normal; font-size: 12px; }
