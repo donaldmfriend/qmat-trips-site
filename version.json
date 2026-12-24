@@ -1,7 +1,7 @@
 {
-  "versionCode": 19,
-  "versionName": "1.1.2",
-  "pwaVersion": "1.1.2",
+  "versionCode": 20,
+  "versionName": "1.1.3",
+  "pwaVersion": "1.1.3",
   "apkUrl": "https://donaldmfriend.github.io/qmat-trips-site/QMAT-Trips.apk",
-  "releaseNotes": "What's new\n\u2022 On Payments, the button now says Add payment and opens straight to the payment screen.\n\u2022 You can now switch to Payment when recording an entry from any expense view.\n\nThis update also includes everything from earlier versions, so you never need to install them one by one."
+  "releaseNotes": "What's new\n\u2022 Renamed the balance summary labels to You paid and Your share without redundant subtitles.\n\u2022 Added a line beneath your balance showing cumulative payments received whenever payments have been received.\n\nThis update also includes everything from earlier versions, so you never need to install them one by one."
 }
