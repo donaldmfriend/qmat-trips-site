@@ -1965,7 +1965,7 @@ function renderExpensesTab(ws) {
   const myRow = bals.find((b) => b.person.displayName.toLowerCase() === me);
   const myBal = myRow?.netBalance || 0;
   const groupSpend = sorted.reduce((s, e) => s + e.baseAmount, 0);
-  const heroLine = myBal > 0.01 ? 'You are owed' : myBal < -0.01 ? 'You owe' : "You're all settled up";
+
     const paymentsReceived = myRow?.paymentsReceived || 0;
   const receivedNote = paymentsReceived > 0.005 ? `<div class="hero-recv">After ${money(paymentsReceived)} in payments received.</div>` : '';
   const heroLine = myBal > 0.01 ? 'You are owed' : myBal < -0.01 ? 'You owe' : "You're all settled up";
