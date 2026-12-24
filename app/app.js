@@ -1,6 +1,6 @@
 // QMAT Trips — iPhone / Web PWA sharing the exact QMAT Trips Google Sheets & Drive schema
 
-const APP_VERSION = '1.1.2';
+const APP_VERSION = '1.1.3';
 const WEB_CLIENT_ID = '501018021150-m3g9dmh9nr98buj9muq4ao7aru89jto9.apps.googleusercontent.com';
 const SCOPES = [
   'https://www.googleapis.com/auth/spreadsheets',
@@ -1966,19 +1966,22 @@ function renderExpensesTab(ws) {
   const myBal = myRow?.netBalance || 0;
   const groupSpend = sorted.reduce((s, e) => s + e.baseAmount, 0);
   const heroLine = myBal > 0.01 ? 'You are owed' : myBal < -0.01 ? 'You owe' : "You're all settled up";
+    const paymentsReceived = myRow?.paymentsReceived || 0;
+  const receivedNote = paymentsReceived > 0.005 ? `<div class="hero-recv">After ${money(paymentsReceived)} in payments received.</div>` : '';
+  const heroLine = myBal > 0.01 ? 'You are owed' : myBal < -0.01 ? 'You owe' : "You're all settled up";
   const heroCls = myBal > 0.01 ? 'is-owed' : myBal < -0.01 ? 'is-owes' : '';
   const hero = `
     <div class="hero">
       <div class="hero-eyebrow">Your balance</div>
       <div class="hero-line ${heroCls}">${heroLine}</div>
       ${Math.abs(myBal) > 0.01 ? `<div class="hero-num ${heroCls}">${money(Math.abs(myBal))}</div>` : ''}
+      ${receivedNote}
       <div class="hero-sub">
         <span><em>Group spend</em><strong>${money(groupSpend)}</strong><small>Whole trip</small></span>
-        <span><em>Your spend</em><strong>${money(myRow?.expensePaid || 0)}</strong><small>You paid for the group</small></span>
-        <span><em>Personal spend</em><strong>${money(myRow?.expenseShare || 0)}</strong><small>Your own share</small></span>
+        <span><em>You paid</em><strong>${money(myRow?.expensePaid || 0)}</strong></span>
+        <span><em>Your share</em><strong>${money(myRow?.expenseShare || 0)}</strong></span>
       </div>
     </div>`;
-
   const settleBlock = view !== 'settle' ? '' : `
     <div class="section-label">Who pays whom</div>
     <div class="section-sub">What each person owes another directly. Anything they owe each other is netted into one amount.</div>
