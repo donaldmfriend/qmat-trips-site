@@ -2065,13 +2065,13 @@ function renderExpensesTab(ws) {
     ${balBlock}
     ${logBlock}
     ${payBlock}
-    <button class="fab" id="addExpenseBtn">${icon('plus')}Add expense</button>`;
+    <button class="fab" id="addExpenseBtn">${icon('plus')}${view === 'payments' ? 'Add payment' : 'Add expense'}</button>`;
 }
 
 function bindExpensesTab(ws) {
   document.getElementById('coupleToggle')?.addEventListener('change', () => { state.coupleView = !state.coupleView; render(); });
   document.querySelectorAll('#expViewSeg button').forEach((b) => b.addEventListener('click', () => { state.expView = b.dataset.view; render(); }));
-  document.getElementById('addExpenseBtn')?.addEventListener('click', () => openExpenseModal(ws, null, null));
+  document.getElementById('addExpenseBtn')?.addEventListener('click', () => openExpenseModal(ws, null, null, state.expView === 'payments' ? 'PAYMENT' : 'EXPENSE'));
   document.querySelectorAll('.exp-row').forEach((el) => {
     el.addEventListener('click', () => {
       const entry = ws.expenses.find((x) => x.entryId === el.dataset.entry);
@@ -3038,22 +3038,24 @@ function openCreateTripModal() {
   });
 }
 
-function openExpenseModal(ws, existing, prefill) {
+function openExpenseModal(ws, existing, prefill, defaultType) {
   // People removed from the trip aren't offered for new entries, but stay on entries they were already part of
   // (and on a settle-up payment that involves them).
   const pickRoster = ws.roster.filter((p) => p.active !== false
     || existing?.paidByPersonId === p.personId || (existing?.allocationsByPersonId?.[p.personId] || 0) > 0
     || prefill?.fromPersonId === p.personId || prefill?.toPersonId === p.personId);
-  let type = existing ? existing.type : prefill ? 'PAYMENT' : 'EXPENSE';
-  let splitMode = existing ? existing.splitMode : prefill ? 'DIRECT_PAYMENT' : 'EQUAL';
+  let type = existing ? existing.type : prefill ? 'PAYMENT' : (defaultType || 'EXPENSE');
+  let splitMode = existing ? existing.splitMode : (type === 'PAYMENT' ? 'DIRECT_PAYMENT' : 'EQUAL');
   let paidBy = existing
     ? (ws.roster.find((p) => p.personId === existing.paidByPersonId || p.displayName === existing.paidByName) || ws.roster[0])
     : prefill
       ? (ws.roster.find((p) => p.personId === prefill.fromPersonId) || ws.roster[0])
       : (ws.roster.find((p) => p.displayName.toLowerCase() === state.selectedIdentity.toLowerCase()) || ws.roster[0]);
+  const defaultRecipient = (pickRoster.find((p) => p.personId !== paidBy.personId) || pickRoster[0])?.personId;
   const benSet = new Set(
     existing ? Object.entries(existing.allocationsByPersonId).filter(([, v]) => v > 0).map(([k]) => k)
       : prefill ? [prefill.toPersonId]
+      : type === 'PAYMENT' ? (defaultRecipient ? [defaultRecipient] : [])
       : pickRoster.map((p) => p.personId)
   );
   const customMap = { ...(existing?.allocationsByPersonId || {}) };
@@ -3062,7 +3064,7 @@ function openExpenseModal(ws, existing, prefill) {
 
   showModal(`
     <div data-dialog style="display:flex; justify-content:space-between; align-items:center;">
-      <h3 style="margin:0;">${existing ? 'Edit entry' : 'Add expense'}</h3>
+      <h3 id="expModalTitle" style="margin:0;">${existing ? 'Edit entry' : type === 'PAYMENT' ? 'Add payment' : 'Add expense'}</h3>
       ${existing ? `<button class="btn-outline btn-sm" id="delExpBtn" style="color:var(--red);">Delete</button>` : ''}
     </div>
     <div class="seg" style="margin-top:10px;">
@@ -3122,18 +3124,39 @@ function openExpenseModal(ws, existing, prefill) {
       type = 'EXPENSE'; if (splitMode === 'DIRECT_PAYMENT') splitMode = 'EQUAL';
       document.getElementById('mTypeExp').classList.add('active');
       document.getElementById('mTypePay').classList.remove('active');
+      if (!existing) document.getElementById('expModalTitle').textContent = 'Add expense';
       document.getElementById('catRow').style.display = '';
       document.getElementById('splitModeRow').style.display = '';
       document.getElementById('benLbl').textContent = 'Split With';
+      if (!existing && benSet.size <= 1) {
+        pickRoster.forEach((p) => benSet.add(p.personId));
+        document.querySelectorAll('#benChips .chip').forEach((x) => {
+          const on = benSet.has(x.dataset.pid);
+          x.classList.toggle('active', on);
+          x.classList.toggle('outline', !on);
+        });
+      }
       renderCustom();
     });
     document.getElementById('mTypePay').addEventListener('click', () => {
       type = 'PAYMENT'; splitMode = 'DIRECT_PAYMENT';
       document.getElementById('mTypePay').classList.add('active');
       document.getElementById('mTypeExp').classList.remove('active');
+      if (!existing) document.getElementById('expModalTitle').textContent = 'Add payment';
       document.getElementById('catRow').style.display = 'none';
       document.getElementById('splitModeRow').style.display = 'none';
       document.getElementById('benLbl').textContent = 'Paid to';
+      if (benSet.size !== 1) {
+        const target = [...benSet].find((id) => id !== paidBy.personId)
+          || (pickRoster.find((p) => p.personId !== paidBy.personId) || pickRoster[0])?.personId;
+        benSet.clear();
+        if (target) benSet.add(target);
+        document.querySelectorAll('#benChips .chip').forEach((x) => {
+          const on = benSet.has(x.dataset.pid);
+          x.classList.toggle('active', on);
+          x.classList.toggle('outline', !on);
+        });
+      }
       renderCustom();
     });
     document.getElementById('expCurr').addEventListener('change', (e) => {
