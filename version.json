@@ -1,7 +1,7 @@
 {
-  "versionCode": 18,
-  "versionName": "1.1.1",
-  "pwaVersion": "1.1.1",
+  "versionCode": 19,
+  "versionName": "1.1.2",
+  "pwaVersion": "1.1.2",
   "apkUrl": "https://donaldmfriend.github.io/qmat-trips-site/QMAT-Trips.apk",
-  "releaseNotes": "What's new\n\u2022 Saved photos now go straight into your phone's photo gallery, with no extra folder.\n\u2022 Photo details now appear over the picture and are fully readable, with nothing cut off.\n\u2022 Photos are now centered on the screen when you open them.\n\nThis update also includes everything from earlier versions, so you never need to install them one by one."
+  "releaseNotes": "What's new\n\u2022 On Payments, the button now says Add payment and opens straight to the payment screen.\n\u2022 You can now switch to Payment when recording an entry from any expense view.\n\nThis update also includes everything from earlier versions, so you never need to install them one by one."
 }
